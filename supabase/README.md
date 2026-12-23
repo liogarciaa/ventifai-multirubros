@@ -14,6 +14,11 @@ businesses. Then run `fix-public-booking-rpc.sql` to replace the public booking
 views with restricted `SECURITY DEFINER` RPCs; the application uses these RPCs
 for public booking data and availability.
 
+Run `realtime-availability.sql` in the Supabase SQL Editor to broadcast
+availability invalidations after appointment or blocked-time changes. The
+broadcast contains no appointment or customer data. Public booking pages use it
+to refresh immediately and retain a 15-second polling fallback.
+
 For invitation-only access, keep email/password sign-in enabled and disable
 public sign-ups in the Supabase Auth settings. Create users through the
 Supabase invitation flow; the app intentionally has no public sign-up form.

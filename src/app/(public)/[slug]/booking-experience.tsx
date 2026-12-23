@@ -162,6 +162,16 @@ export default function BookingExperience({
       if (document.visibilityState === "visible") void refreshAvailability();
     };
     const refreshOnFocus = () => void refreshAvailability();
+    const channel = supabase
+      .channel(`booking-availability:${params.slug}`, {
+        config: { private: false },
+      })
+      .on("broadcast", { event: "availability_changed" }, () => {
+        void refreshAvailability();
+      })
+      .subscribe((status) => {
+        console.log("[Realtime /booking]", status);
+      });
 
     setLoadingSlots(true);
     setLoadingError("");
@@ -177,6 +187,7 @@ export default function BookingExperience({
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       window.removeEventListener("focus", refreshOnFocus);
       window.removeEventListener("pageshow", refreshOnFocus);
+      void supabase.removeChannel(channel);
     };
   }, [params.slug, selectedDate, supabase]);
 
@@ -207,6 +218,18 @@ export default function BookingExperience({
     const availableSet = new Set(slots.map((slot) => formatTime(slot, tenant.timezone)));
     return APPOINTMENT_SLOT_TIMES.filter((time) => availableSet.has(time));
   }, [appointments, blockedTimes, professionalId, selectedDate, service, tenant.timezone]);
+
+  useEffect(() => {
+    if (
+      selectedTime &&
+      !loadingSlots &&
+      !loadingError &&
+      !availableTimes.some((time) => time === selectedTime)
+    ) {
+      setSelectedTime(null);
+      setBookingError("Ese horario ya fue reservado. Elegí otro.");
+    }
+  }, [availableTimes, loadingError, loadingSlots, selectedTime]);
 
   function resetSelection() {
     setSelectedTime(null);
