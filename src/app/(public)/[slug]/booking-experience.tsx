@@ -79,6 +79,7 @@ export default function BookingExperience({
   professionals: Professional[];
 }) {
   const params = useParams<{ slug: string }>();
+  const supabase = useMemo(() => createClient(), []);
   const theme = tenant.rubro === "barberia" ? "barberia" : "manicuria";
   const category = RUBROS[tenant.rubro as keyof typeof RUBROS]?.label ?? tenant.rubro;
   const dates = useMemo(() => getDateChoices(tenant.timezone), [tenant.timezone]);
@@ -102,40 +103,82 @@ export default function BookingExperience({
   );
 
   useEffect(() => {
-    let cancelled = false;
-    const loadAvailability = async () => {
-      setLoadingSlots(true);
-      setLoadingError("");
-      const supabase = createClient();
-      const range = makeQueryRange(selectedDate);
-      const [appointmentsResult, blocksResult] = await Promise.all([
-        supabase.rpc("public_booking_appointments", {
-          p_tenant_slug: params.slug,
-          p_range_start: range.start,
-          p_range_end: range.end,
-        }),
-        supabase.rpc("public_booking_blocked_times", {
-          p_tenant_slug: params.slug,
-          p_range_start: range.start,
-          p_range_end: range.end,
-        }),
-      ]);
-      if (cancelled) return;
-      if (appointmentsResult.error) {
-        setLoadingError(appointmentsResult.error.message);
-      } else if (blocksResult.error) {
-        setLoadingError(blocksResult.error.message);
-      } else {
-        setAppointments(appointmentsResult.data);
-        setBlockedTimes(blocksResult.data);
+    let active = true;
+    let refreshing = false;
+    let refreshAgain = false;
+    let initialLoad = true;
+    const range = makeQueryRange(selectedDate);
+    const refreshAvailability = async () => {
+      if (!active) return;
+      if (refreshing) {
+        refreshAgain = true;
+        return;
       }
-      setLoadingSlots(false);
+
+      refreshing = true;
+      try {
+        do {
+          refreshAgain = false;
+          const [appointmentsResult, blocksResult] = await Promise.all([
+            supabase.rpc("public_booking_appointments", {
+              p_tenant_slug: params.slug,
+              p_range_start: range.start,
+              p_range_end: range.end,
+            }),
+            supabase.rpc("public_booking_blocked_times", {
+              p_tenant_slug: params.slug,
+              p_range_start: range.start,
+              p_range_end: range.end,
+            }),
+          ]);
+          if (!active) return;
+
+          if (appointmentsResult.error) {
+            setLoadingError(appointmentsResult.error.message);
+          } else if (blocksResult.error) {
+            setLoadingError(blocksResult.error.message);
+          } else {
+            setAppointments(appointmentsResult.data);
+            setBlockedTimes(blocksResult.data);
+            setLoadingError("");
+          }
+        } while (active && refreshAgain);
+      } catch (error) {
+        if (active) {
+          setLoadingError(
+            error instanceof Error ? error.message : "No se pudo actualizar la disponibilidad.",
+          );
+        }
+      } finally {
+        refreshing = false;
+        if (active && initialLoad) {
+          initialLoad = false;
+          setLoadingSlots(false);
+        }
+      }
     };
-    void loadAvailability();
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshAvailability();
+    };
+    const refreshOnFocus = () => void refreshAvailability();
+
+    setLoadingSlots(true);
+    setLoadingError("");
+    void refreshAvailability();
+    const intervalId = window.setInterval(refreshWhenVisible, 15_000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    window.addEventListener("focus", refreshOnFocus);
+    window.addEventListener("pageshow", refreshOnFocus);
+
     return () => {
-      cancelled = true;
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.removeEventListener("focus", refreshOnFocus);
+      window.removeEventListener("pageshow", refreshOnFocus);
     };
-  }, [params.slug, selectedDate]);
+  }, [params.slug, selectedDate, supabase]);
 
   const availableTimes = useMemo(() => {
     if (!service || !professionalId) return [];
@@ -216,7 +259,6 @@ export default function BookingExperience({
       setCustomerEmail("");
       setWhatsapp("");
       const range = makeQueryRange(selectedDate);
-      const supabase = createClient();
       const refreshed = await supabase.rpc("public_booking_appointments", {
         p_tenant_slug: tenant.slug,
         p_range_start: range.start,
