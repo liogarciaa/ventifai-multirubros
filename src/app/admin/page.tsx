@@ -288,6 +288,22 @@ export default function AdminAgendaPage() {
     setWorkspaceLoading(false);
   }, [router, supabase]);
 
+  const refreshWorkspaceData = useCallback(async (tenantId: string) => {
+    const [appointmentsResult, paymentsResult, blocksResult] = await Promise.all([
+      supabase.from("appointments").select("*").eq("tenant_id", tenantId).order("starts_at"),
+      supabase.from("payments").select("*").eq("tenant_id", tenantId),
+      supabase.from("blocked_times").select("*").eq("tenant_id", tenantId).order("starts_at"),
+    ]);
+    const failed = [appointmentsResult, paymentsResult, blocksResult].find((result) => result.error);
+    if (failed?.error) {
+      setError(failed.error.message);
+      return;
+    }
+    setAppointments(appointmentsResult.data ?? []);
+    setPayments(paymentsResult.data ?? []);
+    setBlockedTimes(blocksResult.data ?? []);
+  }, [supabase]);
+
   useEffect(() => {
     let active = true;
     void supabase.auth.getSession().then(({ data, error: sessionError }) => {
@@ -316,6 +332,65 @@ export default function AdminAgendaPage() {
       authListener.subscription.unsubscribe();
     };
   }, [loadWorkspace, supabase]);
+
+  useEffect(() => {
+    const tenantId = tenant?.id;
+    const userId = session?.user.id;
+    if (!tenantId || !userId) return;
+
+    let active = true;
+    let refreshing = false;
+    let refreshAgain = false;
+    const refresh = async () => {
+      if (!active) return;
+      if (refreshing) {
+        refreshAgain = true;
+        return;
+      }
+      refreshing = true;
+      try {
+        do {
+          refreshAgain = false;
+          await refreshWorkspaceData(tenantId);
+        } while (active && refreshAgain);
+      } finally {
+        refreshing = false;
+      }
+    };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const channel = supabase
+      .channel(`admin:${tenantId}:workspace-changes`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "appointments", filter: `tenant_id=eq.${tenantId}` },
+        () => void refresh(),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "blocked_times", filter: `tenant_id=eq.${tenantId}` },
+        () => void refresh(),
+      )
+      .subscribe((status, subscriptionError) => {
+        if (active && (status === "CHANNEL_ERROR" || status === "TIMED_OUT")) {
+          setError(
+            `No se pudo mantener la actualización en tiempo real. Se intentará refrescar automáticamente.${subscriptionError?.message ? ` ${subscriptionError.message}` : ""}`,
+          );
+        }
+      });
+    const intervalId = window.setInterval(refreshWhenVisible, 30_000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    window.addEventListener("focus", refreshWhenVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.removeEventListener("focus", refreshWhenVisible);
+      void supabase.removeChannel(channel);
+    };
+  }, [refreshWorkspaceData, session?.user.id, supabase, tenant?.id]);
 
   const dates = useMemo(
     () => getDateChoices(tenant?.timezone ?? "America/Argentina/Buenos_Aires"),
