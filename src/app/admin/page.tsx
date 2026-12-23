@@ -334,9 +334,9 @@ export default function AdminAgendaPage() {
   }, [loadWorkspace, supabase]);
 
   useEffect(() => {
-    const tenantId = tenant?.id;
-    const userId = session?.user.id;
-    if (!tenantId || !userId) return;
+    if (!tenant?.id || !session?.user.id) return;
+
+    const tenantId = tenant.id;
 
     let active = true;
     let refreshing = false;
@@ -376,6 +376,7 @@ export default function AdminAgendaPage() {
         () => void refresh(),
       )
       .subscribe((status, subscriptionError) => {
+        console.log("[Realtime /admin]", status);
         if (active && (status === "CHANNEL_ERROR" || status === "TIMED_OUT")) {
           setError(
             `No se pudo mantener la actualización en tiempo real. Se intentará refrescar automáticamente.${subscriptionError?.message ? ` ${subscriptionError.message}` : ""}`,
@@ -383,16 +384,16 @@ export default function AdminAgendaPage() {
         }
       });
     void refresh();
-    const intervalId = window.setInterval(() => void refresh(), 30_000);
+    const intervalId = window.setInterval(refreshWhenVisible, 15_000);
     document.addEventListener("visibilitychange", refreshWhenVisible);
-    window.addEventListener("focus", refreshWhenVisible);
+    window.addEventListener("focus", refreshOnPageShow);
     window.addEventListener("pageshow", refreshOnPageShow);
 
     return () => {
       active = false;
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
-      window.removeEventListener("focus", refreshWhenVisible);
+      window.removeEventListener("focus", refreshOnPageShow);
       window.removeEventListener("pageshow", refreshOnPageShow);
       void supabase.removeChannel(channel);
     };
