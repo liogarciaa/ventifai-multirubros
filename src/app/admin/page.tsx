@@ -294,14 +294,14 @@ export default function AdminAgendaPage() {
       supabase.from("payments").select("*").eq("tenant_id", tenantId),
       supabase.from("blocked_times").select("*").eq("tenant_id", tenantId).order("starts_at"),
     ]);
-    const failed = [appointmentsResult, paymentsResult, blocksResult].find((result) => result.error);
-    if (failed?.error) {
-      setError(failed.error.message);
-      return;
-    }
-    setAppointments(appointmentsResult.data ?? []);
-    setPayments(paymentsResult.data ?? []);
-    setBlockedTimes(blocksResult.data ?? []);
+    const errors: string[] = [];
+    if (appointmentsResult.error) errors.push(appointmentsResult.error.message);
+    else setAppointments(appointmentsResult.data ?? []);
+    if (paymentsResult.error) errors.push(paymentsResult.error.message);
+    else setPayments(paymentsResult.data ?? []);
+    if (blocksResult.error) errors.push(blocksResult.error.message);
+    else setBlockedTimes(blocksResult.data ?? []);
+    if (errors.length > 0) setError(errors.join(" · "));
   }, [supabase]);
 
   useEffect(() => {
@@ -353,6 +353,8 @@ export default function AdminAgendaPage() {
           refreshAgain = false;
           await refreshWorkspaceData(tenantId);
         } while (active && refreshAgain);
+      } catch (caught) {
+        if (active) setError(errorMessage(caught, "No se pudieron actualizar los datos."));
       } finally {
         refreshing = false;
       }
@@ -360,6 +362,7 @@ export default function AdminAgendaPage() {
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") void refresh();
     };
+    const refreshOnPageShow = () => void refresh();
     const channel = supabase
       .channel(`admin:${tenantId}:workspace-changes`)
       .on(
@@ -379,15 +382,18 @@ export default function AdminAgendaPage() {
           );
         }
       });
-    const intervalId = window.setInterval(refreshWhenVisible, 30_000);
+    void refresh();
+    const intervalId = window.setInterval(() => void refresh(), 30_000);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     window.addEventListener("focus", refreshWhenVisible);
+    window.addEventListener("pageshow", refreshOnPageShow);
 
     return () => {
       active = false;
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
       window.removeEventListener("focus", refreshWhenVisible);
+      window.removeEventListener("pageshow", refreshOnPageShow);
       void supabase.removeChannel(channel);
     };
   }, [refreshWorkspaceData, session?.user.id, supabase, tenant?.id]);
