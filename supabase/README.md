@@ -19,6 +19,10 @@ availability invalidations after appointment or blocked-time changes. The
 broadcast contains no appointment or customer data. Public booking pages use it
 to refresh immediately and retain a 15-second polling fallback.
 
+Run `tenant-photos.sql` after the other schema and security scripts to create the
+public tenant photo bucket, its row-level policies, the five-photo limit, and
+the public gallery RPC.
+
 For invitation-only access, keep email/password sign-in enabled and disable
 public sign-ups in the Supabase Auth settings. Create users through the
 Supabase invitation flow; the app intentionally has no public sign-up form.

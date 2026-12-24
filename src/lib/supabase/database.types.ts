@@ -24,6 +24,22 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["tenants"]["Insert"]>;
         Relationships: [];
       };
+      tenant_photos: {
+        Row: {
+          id: string;
+          tenant_id: string;
+          object_path: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tenant_id: string;
+          object_path: string;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["tenant_photos"]["Insert"]>;
+        Relationships: [];
+      };
       tenant_memberships: {
         Row: { tenant_id: string; user_id: string; role: string; created_at: string };
         Insert: { tenant_id: string; user_id: string; role: string };
@@ -179,6 +195,10 @@ export type Database = {
           timezone: string;
           activo: boolean;
         }[];
+      };
+      public_booking_photos: {
+        Args: { p_tenant_slug: string };
+        Returns: { object_path: string }[];
       };
       public_booking_services: {
         Args: { p_tenant_slug: string };

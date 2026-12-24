@@ -73,10 +73,12 @@ export default function BookingExperience({
   tenant,
   services,
   professionals,
+  galleryUrls,
 }: {
   tenant: Tenant;
   services: Service[];
   professionals: Professional[];
+  galleryUrls: string[];
 }) {
   const params = useParams<{ slug: string }>();
   const supabase = useMemo(() => createClient(), []);
@@ -354,6 +356,19 @@ export default function BookingExperience({
         </div>
         <p className="booking-intro">Elegí tu servicio, quién te atiende y un horario disponible.</p>
       </section>
+
+      {galleryUrls.length > 0 && (
+        <section className="booking-gallery" aria-label={`Galería de fotos de ${tenant.name}`}>
+          <h2>Conocé el espacio</h2>
+          <div className="booking-gallery-grid">
+            {galleryUrls.map((url, index) => (
+              <a href={url} target="_blank" rel="noreferrer" key={url}>
+                <img src={url} alt={`Foto ${index + 1} de ${tenant.name}`} loading="lazy" />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
 
       {services.length === 0 || professionals.length === 0 ? (
         <p className="booking-storage-error" role="alert">Este negocio todavía no publicó servicios y profesionales disponibles.</p>

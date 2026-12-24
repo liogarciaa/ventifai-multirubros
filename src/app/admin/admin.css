@@ -172,6 +172,24 @@
 .tenant-settings input { min-height: 34px; padding: 0 8px; border: 1px solid #e1e4eb; border-radius: 5px; color: #303b53; font: inherit; font-size: 10px; }
 .tenant-settings button { min-height: 34px; border: 1px solid #675bd4; border-radius: 5px; color: #fff; background: #675bd4; font-size: 9px; }
 .tenant-settings a { color: #5d51cb; font-size: 9px; text-decoration: none; }
+.tenant-gallery-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.tenant-gallery-heading h3 { margin-bottom: 4px; }
+.tenant-gallery-heading p, .tenant-gallery-hint { margin: 0 0 10px; color: #858c9d; font-size: 9px; }
+.tenant-gallery-file { display: grid; gap: 7px; padding: 10px 0; border-top: 1px solid #f0f1f5; color: #68738a; font-size: 9px; }
+.tenant-gallery-file input { width: 100%; color: #68738a; font: inherit; }
+.tenant-gallery-file input::file-selector-button { min-height: 34px; margin-right: 8px; padding: 0 10px; border: 1px solid #e3e6ed; border-radius: 5px; color: #5d51cb; background: #fff; font: inherit; cursor: pointer; }
+.tenant-gallery-preview { display: flex; align-items: center; gap: 10px; margin: 4px 0 9px; color: #858c9d; font-size: 9px; }
+.tenant-gallery-preview img { width: 72px; height: 58px; border-radius: 6px; object-fit: cover; }
+.tenant-gallery-upload { width: 100%; min-height: 36px; border: 1px solid #675bd4; border-radius: 5px; color: #fff; background: #675bd4; font-size: 9px; font-weight: 650; }
+.tenant-gallery-upload:disabled { border-color: #d3d5de; color: #8f95a4; background: #f0f1f5; cursor: not-allowed; }
+.tenant-gallery-message { margin: 9px 0 0; color: #347f60; font-size: 9px; line-height: 1.5; }
+.tenant-gallery-message.error { color: #a2465b; }
+.tenant-gallery-hint { margin: 9px 0 0; line-height: 1.5; }
+.tenant-gallery-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 12px; }
+.tenant-gallery-admin-item { min-width: 0; overflow: hidden; border: 1px solid #e8eaf0; border-radius: 7px; background: #fff; }
+.tenant-gallery-admin-item img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.tenant-gallery-admin-item button { width: 100%; min-height: 34px; border: 0; border-top: 1px solid #e8eaf0; color: #a25266; background: #fff; font-size: 9px; }
+.tenant-gallery-admin-item button:disabled { color: #a0a5b1; cursor: not-allowed; }
 @media (max-width: 760px) {
   .management-grid { grid-template-columns: 1fr; }
 }

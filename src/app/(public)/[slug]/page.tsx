@@ -39,19 +39,25 @@ export default async function BookingPage({
     );
   }
 
-  const [servicesResult, professionalsResult] = await Promise.all([
+  const [servicesResult, professionalsResult, photosResult] = await Promise.all([
     supabase.rpc("public_booking_services", { p_tenant_slug: slug }),
     supabase.rpc("public_booking_professionals", { p_tenant_slug: slug }),
+    supabase.rpc("public_booking_photos", { p_tenant_slug: slug }),
   ]);
 
   if (servicesResult.error) throw new Error(servicesResult.error.message);
   if (professionalsResult.error) throw new Error(professionalsResult.error.message);
+  if (photosResult.error) throw new Error(photosResult.error.message);
+  const galleryUrls = photosResult.data.map(({ object_path }) =>
+    supabase.storage.from("tenant-photos").getPublicUrl(object_path).data.publicUrl,
+  );
 
   return (
     <BookingExperience
       tenant={tenant}
       services={servicesResult.data}
       professionals={professionalsResult.data}
+      galleryUrls={galleryUrls}
     />
   );
 }

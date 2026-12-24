@@ -17,6 +17,7 @@ Ventifai centraliza esa operación: ofrece una página de reservas para clientes
 - **Agenda de administración:** vista diaria con estados, acciones para confirmar o cancelar turnos y acceso directo para contactar al cliente por WhatsApp.
 - **Turnos manuales:** carga de reservas recibidas por otros canales.
 - **Gestión del negocio:** edición de datos públicos, servicios y profesionales, además de activarlos o pausarlos.
+- **Galería por negocio:** hasta cinco imágenes WebP optimizadas en el navegador, con administración privada y visualización pública responsive.
 - **Bloqueo de disponibilidad:** permite bloquear horarios para todo el negocio o para un profesional específico.
 - **Balance:** resumen por día, semana o mes, con desglose por servicio y profesional, señas registradas y saldos a cobrar en el local.
 - **Actualización en tiempo real:** los cambios de turnos y bloqueos actualizan la disponibilidad pública.
@@ -90,6 +91,7 @@ En el SQL Editor del proyecto, ejecutar los scripts en este orden:
 3. `supabase/security-updates.sql`
 4. `supabase/fix-public-booking-rpc.sql`
 5. `supabase/realtime-availability.sql`
+6. `supabase/tenant-photos.sql`
 
 Para mantener el acceso por invitación, desactivar los registros públicos en Supabase Auth y crear usuarios desde el flujo de invitación de Supabase.
 
