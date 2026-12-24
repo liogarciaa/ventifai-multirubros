@@ -52,7 +52,9 @@ AS $$
 DECLARE
   selected_tenant_id uuid;
   service_duration integer;
+  professional_slot_duration integer;
   local_start timestamp;
+  valid_start boolean;
   new_appointment_id uuid;
 BEGIN
   IF p_customer_name IS NULL OR length(trim(p_customer_name)) = 0
@@ -89,13 +91,13 @@ BEGIN
     RAISE EXCEPTION 'service is not available' USING ERRCODE = 'P0002';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM public.professionals AS professional
-    WHERE professional.id = p_professional_id
-      AND professional.tenant_id = selected_tenant_id
-      AND professional.is_active
-  ) THEN
+  SELECT professional.slot_duration_minutes
+  INTO professional_slot_duration
+  FROM public.professionals AS professional
+  WHERE professional.id = p_professional_id
+    AND professional.tenant_id = selected_tenant_id
+    AND professional.is_active;
+  IF professional_slot_duration IS NULL THEN
     RAISE EXCEPTION 'professional is not available' USING ERRCODE = 'P0002';
   END IF;
 
@@ -103,10 +105,23 @@ BEGIN
   INTO local_start
   FROM public.tenants AS tenant
   WHERE tenant.id = selected_tenant_id;
-  IF local_start::time NOT IN (
-    TIME '09:00', TIME '10:00', TIME '11:00', TIME '12:00',
-    TIME '14:00', TIME '15:00', TIME '16:00', TIME '17:00'
-  ) OR local_start::time + make_interval(mins => service_duration) > TIME '18:00' THEN
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.professional_working_hours AS hours
+    WHERE hours.tenant_id = selected_tenant_id
+      AND hours.professional_id = p_professional_id
+      AND hours.weekday = EXTRACT(DOW FROM local_start)::smallint
+      AND local_start >= local_start::date + hours.start_time
+      AND local_start + make_interval(mins => service_duration)
+        <= local_start::date + hours.end_time
+      AND local_start = date_trunc('minute', local_start)
+      AND mod(
+        EXTRACT(EPOCH FROM (local_start - (local_start::date + hours.start_time)))::integer,
+        professional_slot_duration * 60
+      ) = 0
+  )
+  INTO valid_start;
+  IF NOT valid_start THEN
     RAISE EXCEPTION 'invalid booking start time' USING ERRCODE = '22023';
   END IF;
 

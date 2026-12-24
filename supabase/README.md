@@ -10,9 +10,17 @@ done safely with the current table policies alone.
 
 After `public-booking.sql`, run `security-updates.sql` once in the Supabase SQL
 Editor to add tenant pause controls and restrict booking/availability to active
-businesses. Then run `fix-public-booking-rpc.sql` to replace the public booking
-views with restricted `SECURITY DEFINER` RPCs; the application uses these RPCs
-for public booking data and availability.
+businesses.
+
+Run `professional-slot-duration.sql` after `security-updates.sql` and before
+`fix-public-booking-rpc.sql`. It adds the professional slot interval and
+per-weekday working hours. Existing professionals are initialized with
+09:00–13:00 and 14:00–18:00 for every day; new professionals receive the same
+defaults. This migration does not update existing appointments.
+
+Then run `fix-public-booking-rpc.sql` to replace the public booking views with
+restricted `SECURITY DEFINER` RPCs; the application uses these RPCs for public
+booking data and availability.
 
 Run `realtime-availability.sql` in the Supabase SQL Editor to broadcast
 availability invalidations after appointment or blocked-time changes. The
@@ -27,6 +35,5 @@ For invitation-only access, keep email/password sign-in enabled and disable
 public sign-ups in the Supabase Auth settings. Create users through the
 Supabase invitation flow; the app intentionally has no public sign-up form.
 
-Availability currently uses the schedule already embedded in the app:
-09:00–18:00, with starts at 09:00, 10:00, 11:00, 12:00, and 14:00–17:00.
-The database schema does not yet contain configurable weekly opening hours.
+The weekly working-hours table is currently seeded with defaults; the admin
+panel does not yet include controls for customizing the hours or days.

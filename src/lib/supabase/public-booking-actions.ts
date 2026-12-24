@@ -1,6 +1,7 @@
 "use server";
 
 import { isSlotAvailable } from "../availability";
+import { getProfessionalHoursForDate } from "../appointment-schedule";
 import { validateBookingCreation } from "../booking-rules";
 import { createClient } from "./server";
 
@@ -42,12 +43,25 @@ export async function createPublicBooking(input: PublicBookingInput) {
 
   const supabase = await createClient();
   const range = queryRange(startsAt.toISOString().slice(0, 10));
-  const [tenantResult, serviceResult, appointmentsResult, blocksResult] =
+  const [
+    tenantResult,
+    serviceResult,
+    professionalsResult,
+    professionalHoursResult,
+    appointmentsResult,
+    blocksResult,
+  ] =
     await Promise.all([
       supabase.rpc("public_booking_tenants", {
         p_tenant_slug: input.tenantSlug,
       }),
       supabase.rpc("public_booking_services", {
+        p_tenant_slug: input.tenantSlug,
+      }),
+      supabase.rpc("public_booking_professionals", {
+        p_tenant_slug: input.tenantSlug,
+      }),
+      supabase.rpc("public_booking_professional_hours", {
         p_tenant_slug: input.tenantSlug,
       }),
       supabase.rpc("public_booking_appointments", {
@@ -64,17 +78,22 @@ export async function createPublicBooking(input: PublicBookingInput) {
 
   if (tenantResult.error) throw new Error(tenantResult.error.message);
   if (serviceResult.error) throw new Error(serviceResult.error.message);
+  if (professionalsResult.error) throw new Error(professionalsResult.error.message);
+  if (professionalHoursResult.error) throw new Error(professionalHoursResult.error.message);
   if (appointmentsResult.error) throw new Error(appointmentsResult.error.message);
   if (blocksResult.error) throw new Error(blocksResult.error.message);
   const tenant = tenantResult.data[0];
   const service = serviceResult.data.find(
     (candidate) => candidate.service_id === input.serviceId,
   );
+  const professional = professionalsResult.data.find(
+    (candidate) => candidate.professional_id === input.professionalId,
+  );
   if (tenant && !tenant.activo) {
     throw new Error("La agenda está temporalmente pausada. Contactá directamente con el local.");
   }
-  if (!tenant || !service) {
-    throw new Error("El negocio o el servicio ya no están disponibles.");
+  if (!tenant || !service || !professional) {
+    throw new Error("El negocio, servicio o profesional ya no están disponibles.");
   }
 
   const date = new Intl.DateTimeFormat("en-CA", {
@@ -92,8 +111,13 @@ export async function createPublicBooking(input: PublicBookingInput) {
   }
   const available = isSlotAvailable(startsAt, {
     date,
-    ranges: [{ desde: "09:00", hasta: "18:00" }],
+    ranges: getProfessionalHoursForDate(
+      professionalHoursResult.data,
+      professional.professional_id,
+      date,
+    ),
     durationMinutes: service.duration_minutes,
+    slotIntervalMinutes: professional.slot_duration_minutes,
     appointments: appointmentsResult.data
       .filter((appointment) => appointment.professional_id === input.professionalId)
       .map((appointment) => ({

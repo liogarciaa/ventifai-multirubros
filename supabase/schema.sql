@@ -28,6 +28,8 @@ CREATE TABLE public.professionals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES public.tenants (id) ON DELETE CASCADE,
   display_name text NOT NULL CHECK (length(trim(display_name)) > 0),
+  slot_duration_minutes integer NOT NULL DEFAULT 30
+    CHECK (slot_duration_minutes BETWEEN 10 AND 180),
   public_bio text,
   avatar_url text,
   is_active boolean NOT NULL DEFAULT true,
@@ -39,6 +41,46 @@ CREATE TABLE public.professionals (
 CREATE INDEX professionals_tenant_active_idx
   ON public.professionals (tenant_id, sort_order)
   WHERE is_active;
+
+CREATE TABLE public.professional_working_hours (
+  tenant_id uuid NOT NULL,
+  professional_id uuid NOT NULL,
+  weekday smallint NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  start_time time NOT NULL,
+  end_time time NOT NULL CHECK (end_time > start_time),
+  PRIMARY KEY (tenant_id, professional_id, weekday, start_time),
+  FOREIGN KEY (tenant_id, professional_id)
+    REFERENCES public.professionals (tenant_id, id) ON DELETE CASCADE
+);
+
+CREATE OR REPLACE FUNCTION public.seed_professional_working_hours()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  day_of_week integer;
+BEGIN
+  FOR day_of_week IN 0..6 LOOP
+    INSERT INTO public.professional_working_hours (
+      tenant_id, professional_id, weekday, start_time, end_time
+    )
+    VALUES
+      (NEW.tenant_id, NEW.id, day_of_week, TIME '09:00', TIME '13:00'),
+      (NEW.tenant_id, NEW.id, day_of_week, TIME '14:00', TIME '18:00');
+  END LOOP;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER professionals_seed_working_hours
+  AFTER INSERT ON public.professionals
+  FOR EACH ROW
+  EXECUTE FUNCTION public.seed_professional_working_hours();
+
+REVOKE ALL ON FUNCTION public.seed_professional_working_hours()
+  FROM PUBLIC, anon, authenticated;
 
 CREATE TABLE public.services (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -268,6 +310,11 @@ CREATE TRIGGER professionals_tenant_id_immutable
   FOR EACH ROW
   EXECUTE FUNCTION public.prevent_tenant_id_change();
 
+CREATE TRIGGER professional_working_hours_tenant_id_immutable
+  BEFORE UPDATE ON public.professional_working_hours
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_tenant_id_change();
+
 CREATE TRIGGER services_tenant_id_immutable
   BEFORE UPDATE ON public.services
   FOR EACH ROW
@@ -319,6 +366,8 @@ ALTER TABLE public.tenant_memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tenant_memberships FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.professionals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.professionals FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.professional_working_hours ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.professional_working_hours FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.services ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.services FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
@@ -457,6 +506,7 @@ REVOKE ALL ON TABLE
   public.tenants,
   public.tenant_memberships,
   public.professionals,
+  public.professional_working_hours,
   public.services,
   public.appointments,
   public.blocked_times,

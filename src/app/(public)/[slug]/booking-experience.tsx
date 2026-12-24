@@ -3,9 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { RUBROS } from "../../../config/rubros";
-import {
-  APPOINTMENT_SLOT_TIMES,
-} from "../../../lib/appointment-schedule";
+import { getProfessionalHoursForDate } from "../../../lib/appointment-schedule";
 import { getAvailableSlots } from "../../../lib/availability";
 import { createPublicBooking } from "../../../lib/supabase/public-booking-actions";
 import { createClient } from "../../../lib/supabase/client";
@@ -17,6 +15,8 @@ type Service =
   Database["public"]["Functions"]["public_booking_services"]["Returns"][number];
 type Professional =
   Database["public"]["Functions"]["public_booking_professionals"]["Returns"][number];
+type ProfessionalHours =
+  Database["public"]["Functions"]["public_booking_professional_hours"]["Returns"][number];
 type BusyAppointment =
   Database["public"]["Functions"]["public_booking_appointments"]["Returns"][number];
 type BlockedTime =
@@ -73,11 +73,13 @@ export default function BookingExperience({
   tenant,
   services,
   professionals,
+  professionalHours,
   galleryUrls,
 }: {
   tenant: Tenant;
   services: Service[];
   professionals: Professional[];
+  professionalHours: ProfessionalHours[];
   galleryUrls: string[];
 }) {
   const params = useParams<{ slug: string }>();
@@ -199,11 +201,17 @@ export default function BookingExperience({
   }, [loadAvailability, params.slug, selectedDate, supabase]);
 
   const availableTimes = useMemo(() => {
-    if (!service || !professionalId) return [];
+    if (!service || !selectedProfessional) return [];
+    const ranges = getProfessionalHoursForDate(
+      professionalHours,
+      selectedProfessional.professional_id,
+      selectedDate,
+    );
     const slots = getAvailableSlots({
       date: selectedDate,
-      ranges: [{ desde: "09:00", hasta: "18:00" }],
+      ranges,
       durationMinutes: service.duration_minutes,
+      slotIntervalMinutes: selectedProfessional.slot_duration_minutes,
       appointments: appointments
         .filter((appointment) => appointment.professional_id === professionalId)
         .map((appointment) => ({
@@ -222,9 +230,16 @@ export default function BookingExperience({
       timeZone: tenant.timezone,
       professionalId,
     });
-    const availableSet = new Set(slots.map((slot) => formatTime(slot, tenant.timezone)));
-    return APPOINTMENT_SLOT_TIMES.filter((time) => availableSet.has(time));
-  }, [appointments, blockedTimes, professionalId, selectedDate, service, tenant.timezone]);
+    return slots.map((slot) => formatTime(slot, tenant.timezone));
+  }, [
+    appointments,
+    blockedTimes,
+    professionalHours,
+    selectedDate,
+    selectedProfessional,
+    service,
+    tenant.timezone,
+  ]);
 
   useEffect(() => {
     if (
@@ -251,8 +266,13 @@ export default function BookingExperience({
     try {
       const matchingSlot = getAvailableSlots({
         date: selectedDate,
-        ranges: [{ desde: "09:00", hasta: "18:00" }],
+        ranges: getProfessionalHoursForDate(
+          professionalHours,
+          selectedProfessional.professional_id,
+          selectedDate,
+        ),
         durationMinutes: service.duration_minutes,
+        slotIntervalMinutes: selectedProfessional.slot_duration_minutes,
         appointments: appointments
           .filter((appointment) => appointment.professional_id === professionalId)
           .map((appointment) => ({
@@ -424,8 +444,8 @@ export default function BookingExperience({
               </div>
               <div className="booking-time-heading"><span>HORARIOS DISPONIBLES</span><span><i /> {tenant.timezone}</span></div>
               <div className="booking-time-list">
-                {APPOINTMENT_SLOT_TIMES.map((time) => {
-                  const unavailable = loadingSlots || Boolean(loadingError) || !availableTimes.includes(time);
+                {availableTimes.map((time) => {
+                  const unavailable = loadingSlots || Boolean(loadingError);
                   return (
                     <button className={`booking-time${selectedTime === time ? " selected" : ""}`} key={time} type="button" disabled={unavailable} onClick={() => { setSelectedTime(time); setBookingError(""); }} aria-pressed={selectedTime === time}>
                       {time}{unavailable && <span className="sr-only"> no disponible</span>}
@@ -433,6 +453,7 @@ export default function BookingExperience({
                   );
                 })}
               </div>
+              {!loadingSlots && !loadingError && availableTimes.length === 0 && <p className="booking-storage-error" role="status">No hay horarios disponibles para este día.</p>}
               {loadingError && <p className="booking-storage-error" role="alert">{loadingError}</p>}
               {selectedTime && <div className="booking-lock-notice" role="status"><span className="booking-lock-icon" aria-hidden="true">◷</span><span><strong>Horario seleccionado</strong><small>La reserva se confirma al completar tus datos.</small></span></div>}
             </section>

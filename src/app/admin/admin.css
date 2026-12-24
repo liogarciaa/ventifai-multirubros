@@ -162,6 +162,10 @@
 .management-row input:first-child { flex: 1.5; }
 .management-row input:not(:first-child) { max-width: 76px; }
 .management-row span { flex: 1; color: #858c9d; font-size: 9px; }
+.professional-slot-duration { display: grid; flex: 0 0 105px; gap: 3px; color: #68738a; font-size: 8px; }
+.professional-slot-duration input { max-width: none !important; }
+.management-add .professional-slot-duration { flex-basis: 155px; }
+.professional-duration-help { display: block; margin: 0 0 3px; color: #858c9d; font-size: 8px; line-height: 1.4; }
 .management-row button, .management-add button { min-height: 31px; padding: 0 7px; border: 1px solid #e3e6ed; border-radius: 5px; color: #5d51cb; background: #fff; font-size: 8px; white-space: nowrap; }
 .management-add { margin-top: 5px; }
 .management-add.block-form { flex-wrap: wrap; }
@@ -197,6 +201,7 @@
   .management-row, .management-add { flex-wrap: wrap; }
   .management-row input:first-child { flex-basis: 100%; }
   .management-row input:not(:first-child) { max-width: none; flex: 1; }
+  .professional-slot-duration, .management-add .professional-slot-duration { flex: 1 1 140px; }
 }
 
 @media (max-width: 860px) {

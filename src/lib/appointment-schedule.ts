@@ -11,6 +11,24 @@ export const APPOINTMENT_SLOT_TIMES = [
   "17:00",
 ] as const;
 
+export function getProfessionalHoursForDate(
+  hours: readonly {
+    professional_id: string;
+    weekday: number;
+    desde: string;
+    hasta: string;
+  }[],
+  professionalId: string,
+  date: string,
+) {
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return hours
+    .filter((range) =>
+      range.professional_id === professionalId && range.weekday === weekday
+    )
+    .map(({ desde, hasta }) => ({ desde, hasta }));
+}
+
 export function isAppointmentSlotInPast(
   fecha: string,
   hora: string,

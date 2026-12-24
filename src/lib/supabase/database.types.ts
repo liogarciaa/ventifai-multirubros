@@ -78,6 +78,7 @@ export type Database = {
           id: string;
           tenant_id: string;
           display_name: string;
+          slot_duration_minutes: number;
           public_bio: string | null;
           avatar_url: string | null;
           is_active: boolean;
@@ -88,12 +89,33 @@ export type Database = {
           id?: string;
           tenant_id: string;
           display_name: string;
+          slot_duration_minutes?: number;
           public_bio?: string | null;
           avatar_url?: string | null;
           is_active?: boolean;
           sort_order?: number;
         };
         Update: Partial<Database["public"]["Tables"]["professionals"]["Insert"]>;
+        Relationships: [];
+      };
+      professional_working_hours: {
+        Row: {
+          tenant_id: string;
+          professional_id: string;
+          weekday: number;
+          start_time: string;
+          end_time: string;
+        };
+        Insert: {
+          tenant_id: string;
+          professional_id: string;
+          weekday: number;
+          start_time: string;
+          end_time: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["professional_working_hours"]["Insert"]
+        >;
         Relationships: [];
       };
       appointments: {
@@ -216,6 +238,16 @@ export type Database = {
           professional_id: string;
           display_name: string;
           public_bio: string | null;
+          slot_duration_minutes: number;
+        }[];
+      };
+      public_booking_professional_hours: {
+        Args: { p_tenant_slug: string };
+        Returns: {
+          professional_id: string;
+          weekday: number;
+          desde: string;
+          hasta: string;
         }[];
       };
       public_booking_appointments: {

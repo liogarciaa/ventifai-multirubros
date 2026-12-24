@@ -16,7 +16,8 @@ Ventifai centraliza esa operación: ofrece una página de reservas para clientes
 - **Flujo de reserva guiado:** selección de servicio, profesional, fecha y horario; captura de nombre, WhatsApp y email opcional.
 - **Agenda de administración:** vista diaria con estados, acciones para confirmar o cancelar turnos y acceso directo para contactar al cliente por WhatsApp.
 - **Turnos manuales:** carga de reservas recibidas por otros canales.
-- **Gestión del negocio:** edición de datos públicos, servicios y profesionales, además de activarlos o pausarlos.
+- **Gestión del negocio:** edición de datos públicos, servicios y profesionales, configuración del intervalo de turnos por profesional, además de activarlos o pausarlos.
+- **Grilla dinámica:** los horarios públicos se generan con el intervalo y la jornada del profesional; cada servicio conserva su duración de reserva.
 - **Galería por negocio:** hasta cinco imágenes WebP optimizadas en el navegador, con administración privada y visualización pública responsive.
 - **Bloqueo de disponibilidad:** permite bloquear horarios para todo el negocio o para un profesional específico.
 - **Balance:** resumen por día, semana o mes, con desglose por servicio y profesional, señas registradas y saldos a cobrar en el local.
@@ -89,9 +90,12 @@ En el SQL Editor del proyecto, ejecutar los scripts en este orden:
 1. `supabase/schema.sql`
 2. `supabase/public-booking.sql`
 3. `supabase/security-updates.sql`
-4. `supabase/fix-public-booking-rpc.sql`
-5. `supabase/realtime-availability.sql`
-6. `supabase/tenant-photos.sql`
+4. `supabase/professional-slot-duration.sql`
+5. `supabase/fix-public-booking-rpc.sql`
+6. `supabase/realtime-availability.sql`
+7. `supabase/tenant-photos.sql`
+
+En una base ya configurada, ejecutar `supabase/professional-slot-duration.sql` para agregar el intervalo y la jornada predeterminada sin modificar reservas existentes.
 
 Para mantener el acceso por invitación, desactivar los registros públicos en Supabase Auth y crear usuarios desde el flujo de invitación de Supabase.
 
@@ -112,7 +116,7 @@ npm run start
 
 ## Alcance actual
 
-- La disponibilidad usa un horario fijo de **09:00 a 18:00**, con turnos de inicio predefinidos y un intervalo sin turnos de 13:00 a 14:00. Se exige reservar con al menos 30 minutos de anticipación. La configuración de horarios semanales todavía no se persiste en la base de datos.
+- La jornada inicial se carga por profesional como **09:00–13:00 y 14:00–18:00** todos los días; todavía no hay una pantalla para personalizar esos días y rangos. Se exige reservar con al menos 30 minutos de anticipación.
 - Las reservas web se guardan como pendientes de pago por 15 minutos. El esquema contempla pagos de Mercado Pago y el balance puede leer pagos aprobados, pero el checkout y el webhook de Mercado Pago todavía no están integrados.
 - El onboarding presenta opciones de horarios y estilo visual; en esta versión, esos valores son parte de la experiencia de configuración y no se guardan como preferencias del negocio.
 

@@ -209,6 +209,7 @@ export default function AdminAgendaPage() {
   const [serviceDuration, setServiceDuration] = useState("30");
   const [servicePrice, setServicePrice] = useState("");
   const [newProfessionalName, setNewProfessionalName] = useState("");
+  const [newProfessionalSlotDuration, setNewProfessionalSlotDuration] = useState("30");
   const [blockProfessionalId, setBlockProfessionalId] = useState("");
   const [blockDate, setBlockDate] = useState("");
   const [blockStart, setBlockStart] = useState("09:00");
@@ -648,14 +649,28 @@ export default function AdminAgendaPage() {
   async function addProfessional(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenant) return;
+    const values = new FormData(event.currentTarget);
+    const displayName = String(values.get("name")).trim();
+    const slotDurationMinutes = Number(values.get("slot_duration_minutes"));
+    if (
+      !displayName ||
+      !Number.isInteger(slotDurationMinutes) ||
+      slotDurationMinutes < 10 ||
+      slotDurationMinutes > 180
+    ) {
+      setError("Ingresá una duración de turno entera entre 10 y 180 minutos.");
+      return;
+    }
     const { error: insertError } = await supabase.from("professionals").insert({
       tenant_id: tenant.id,
-      display_name: newProfessionalName.trim(),
+      display_name: displayName,
+      slot_duration_minutes: slotDurationMinutes,
       sort_order: professionals.length,
     });
     if (insertError) setError(insertError.message);
     else {
       setNewProfessionalName("");
+      setNewProfessionalSlotDuration("30");
       setNotice("Profesional agregado.");
       if (session) await loadWorkspace(session.user.id);
     }
@@ -664,8 +679,18 @@ export default function AdminAgendaPage() {
   async function saveProfessional(event: FormEvent<HTMLFormElement>, professional: Professional) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    const slotDurationMinutes = Number(values.get("slot_duration_minutes"));
+    if (
+      !Number.isInteger(slotDurationMinutes) ||
+      slotDurationMinutes < 10 ||
+      slotDurationMinutes > 180
+    ) {
+      setError("Ingresá una duración de turno entera entre 10 y 180 minutos.");
+      return;
+    }
     const { error: updateError } = await supabase.from("professionals").update({
       display_name: String(values.get("name")).trim(),
+      slot_duration_minutes: slotDurationMinutes,
     }).eq("id", professional.id);
     if (updateError) setError(updateError.message);
     else if (session) await loadWorkspace(session.user.id);
@@ -834,7 +859,7 @@ export default function AdminAgendaPage() {
             <section className="management-card"><h3>Datos públicos</h3><form className="tenant-settings" onSubmit={(event) => void updateTenant(event)}><label>Nombre<input name="name" required maxLength={120} defaultValue={tenant.name} /></label><label>Enlace público<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={tenant.slug} /></label><button type="submit">Guardar negocio</button><a href={`/${tenant.slug}`} target="_blank" rel="noreferrer">Ver página pública ↗</a></form></section>
             <TenantGalleryManager key={tenant.id} tenantId={tenant.id} />
             <section className="management-card"><h3>Servicios</h3>{services.map((service) => <form className="management-row" key={service.id} onSubmit={(event) => void saveService(event, service)}><input name="name" aria-label="Nombre del servicio" required defaultValue={service.name} /><input name="duration" aria-label="Duración en minutos" type="number" min="5" required defaultValue={service.duration_minutes} /><input name="price" aria-label="Precio" type="number" min="0" required defaultValue={service.price} /><button type="submit">Guardar</button><button type="button" onClick={() => void toggleService(service)}>{service.is_active ? "Pausar" : "Activar"}</button></form>)}<form className="management-add" onSubmit={(event) => void addService(event)}><input required aria-label="Nuevo servicio" placeholder="Servicio" value={serviceName} onChange={(event) => setServiceName(event.target.value)} /><input required type="number" min="5" aria-label="Duración" value={serviceDuration} onChange={(event) => setServiceDuration(event.target.value)} /><input required type="number" min="0" aria-label="Precio" placeholder="$" value={servicePrice} onChange={(event) => setServicePrice(event.target.value)} /><button type="submit">＋ Agregar</button></form></section>
-            <section className="management-card"><h3>Profesionales</h3>{professionals.map((professional) => <form className="management-row" key={professional.id} onSubmit={(event) => void saveProfessional(event, professional)}><input name="name" aria-label="Nombre del profesional" required defaultValue={professional.display_name} /><span>{professional.is_active ? "Activo" : "Inactivo"}</span><button type="submit">Guardar</button><button type="button" onClick={() => void toggleProfessional(professional)}>{professional.is_active ? "Pausar" : "Activar"}</button></form>)}<form className="management-add" onSubmit={(event) => void addProfessional(event)}><input required aria-label="Nuevo profesional" placeholder="Nombre" value={newProfessionalName} onChange={(event) => setNewProfessionalName(event.target.value)} /><button type="submit">＋ Agregar</button></form></section>
+            <section className="management-card"><h3>Profesionales</h3>{professionals.map((professional) => <form className="management-row" key={professional.id} onSubmit={(event) => void saveProfessional(event, professional)}><input name="name" aria-label="Nombre del profesional" required defaultValue={professional.display_name} /><label className="professional-slot-duration"><span>Duración (min)</span><input name="slot_duration_minutes" aria-label="Duración promedio del turno en minutos" type="number" min="10" max="180" step="1" required defaultValue={professional.slot_duration_minutes} /></label><span>{professional.is_active ? "Activo" : "Inactivo"}</span><button type="submit">Guardar</button><button type="button" onClick={() => void toggleProfessional(professional)}>{professional.is_active ? "Pausar" : "Activar"}</button></form>)}<small className="professional-duration-help">La grilla de horarios del cliente se arma automáticamente con este intervalo.</small><form className="management-add" onSubmit={(event) => void addProfessional(event)}><input required aria-label="Nuevo profesional" name="name" placeholder="Nombre" value={newProfessionalName} onChange={(event) => setNewProfessionalName(event.target.value)} /><label className="professional-slot-duration"><span>Duración promedio del turno (minutos)</span><input name="slot_duration_minutes" aria-label="Duración promedio del turno en minutos" type="number" min="10" max="180" step="1" required value={newProfessionalSlotDuration} onChange={(event) => setNewProfessionalSlotDuration(event.target.value)} /></label><button type="submit">＋ Agregar</button></form></section>
             <section className="management-card"><h3>Bloquear horarios</h3><form className="management-add block-form" onSubmit={(event) => void createBlockedTime(event)}><select aria-label="Profesional" value={blockProfessionalId} onChange={(event) => setBlockProfessionalId(event.target.value)}><option value="">Todo el negocio</option>{professionals.filter((item) => item.is_active).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select><input required type="date" aria-label="Fecha" value={blockDate} onChange={(event) => setBlockDate(event.target.value)} /><input required type="time" aria-label="Desde" value={blockStart} onChange={(event) => setBlockStart(event.target.value)} /><input required type="time" aria-label="Hasta" value={blockEnd} onChange={(event) => setBlockEnd(event.target.value)} /><input aria-label="Descripción" placeholder="Motivo (opcional)" value={blockDescription} onChange={(event) => setBlockDescription(event.target.value)} /><button type="submit">Agregar bloqueo</button></form>{blockedTimes.map((block) => <div className="management-row" key={block.id}><span>{new Date(block.starts_at).toLocaleDateString("es-AR", { timeZone: tenant.timezone })} · {timeLabel(block.starts_at, tenant.timezone)}–{timeLabel(block.ends_at, tenant.timezone)}{block.description ? ` · ${block.description}` : ""}</span><button type="button" onClick={() => void deleteBlockedTime(block)}>Eliminar</button></div>)}</section>
             </div>
           </section>
