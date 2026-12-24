@@ -1,8 +1,7 @@
 export type BookingOrigin = "web" | "manual";
 export type AppointmentBusinessStatus =
-  | "pendiente_pago"
-  | "confirmado"
-  | "conflicto_revision";
+  | "pending"
+  | "confirmed";
 
 export type BookingCreationRules = {
   origen: BookingOrigin;
@@ -12,7 +11,7 @@ export type BookingCreationRules = {
 };
 
 export type InitialAppointmentState = {
-  status: "pendiente_pago" | "confirmado";
+  status: "pending" | "confirmed";
   expires_at: string | null;
 };
 
@@ -51,11 +50,11 @@ export function validateBookingCreation(
 
   if (booking.origen === "web" && booking.requiere_senia) {
     return {
-      status: "pendiente_pago",
+      status: "pending",
       expires_at: new Date(now.getTime() + expirationMinutes * 60_000).toISOString(),
     };
   }
-  return { status: "confirmado", expires_at: null };
+  return { status: "confirmed", expires_at: null };
 }
 
 export type PaymentWebhookAppointment = {
@@ -64,7 +63,7 @@ export type PaymentWebhookAppointment = {
 };
 
 export type LatePaymentDecision = {
-  status: "confirmado" | "conflicto_revision";
+  status: "confirmed" | "cancelled";
   action: "confirm" | "review_and_refund";
   reason: "paid_before_expiry" | "late_slot_available" | "late_slot_unavailable";
 };
@@ -78,7 +77,7 @@ export function handleLatePaymentWebhook(
   isSlotStillFree: boolean,
   now: Date,
 ): LatePaymentDecision {
-  if (appointment.status !== "pendiente_pago") {
+  if (appointment.status !== "pending") {
     throw new TypeError("Only a pending-payment appointment can be processed.");
   }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
@@ -97,20 +96,20 @@ export function handleLatePaymentWebhook(
 
   if (now.getTime() <= expiresAt) {
     return {
-      status: "confirmado",
+      status: "confirmed",
       action: "confirm",
       reason: "paid_before_expiry",
     };
   }
   if (isSlotStillFree) {
     return {
-      status: "confirmado",
+      status: "confirmed",
       action: "confirm",
       reason: "late_slot_available",
     };
   }
   return {
-    status: "conflicto_revision",
+    status: "cancelled",
     action: "review_and_refund",
     reason: "late_slot_unavailable",
   };

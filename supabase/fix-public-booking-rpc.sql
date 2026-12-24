@@ -129,9 +129,9 @@ AS $$
     AND appointment.starts_at < p_range_end
     AND appointment.ends_at > p_range_start
     AND (
-      appointment.status IN ('confirmado', 'confirmada')
+      appointment.status = 'confirmed'
       OR (
-        appointment.status = 'pendiente_pago'
+        appointment.status = 'pending'
         AND appointment.expires_at > clock_timestamp()
       )
     );

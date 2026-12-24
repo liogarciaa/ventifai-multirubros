@@ -275,7 +275,7 @@ BEGIN
     'web',
     p_starts_at,
     p_starts_at + make_interval(mins => service_duration),
-    'pendiente_pago'
+    'pending'
   )
   RETURNING id INTO new_appointment_id;
 

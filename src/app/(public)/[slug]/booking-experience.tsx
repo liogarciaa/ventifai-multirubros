@@ -462,7 +462,7 @@ export default function BookingExperience({
               </div>
               {!loadingSlots && !loadingError && availableTimes.length === 0 && <p className="booking-storage-error" role="status">No hay horarios disponibles para este día.</p>}
               {loadingError && <p className="booking-storage-error" role="alert">{loadingError}</p>}
-              {selectedTime && <div className="booking-lock-notice" role="status"><span className="booking-lock-icon" aria-hidden="true">◷</span><span><strong>Horario seleccionado</strong><small>La reserva se confirma al completar tus datos.</small></span></div>}
+              {selectedTime &&               <div className="booking-lock-notice" role="status"><span className="booking-lock-icon" aria-hidden="true">◷</span><span><strong>Horario seleccionado</strong><small>El horario queda reservado provisoriamente al completar tus datos.</small></span></div>}
             </section>
           </section>
 
@@ -473,7 +473,7 @@ export default function BookingExperience({
             <div className="booking-summary-row"><span>Precio del servicio</span><strong>{service ? formatPrice(service.price, service.currency) : "—"}</strong></div>
             <div className="booking-deposit-row"><span>Seña a coordinar <small>Confirmación provisoria por 15 minutos</small></span><strong>—</strong></div>
             {bookingId ? (
-              <div className="booking-payment-success" role="status"><span>✓</span><div><strong>¡Tu turno está reservado!</strong><small>Reserva {bookingId.slice(0, 8)} · pendiente de pago.</small></div></div>
+              <div className="booking-payment-success" role="status"><span>✓</span><div><strong>¡Horario reservado provisoriamente!</strong><small>Reserva {bookingId.slice(0, 8)} · pendiente de pago.</small></div></div>
             ) : (
               <form className="booking-customer-form" onSubmit={(event) => { event.preventDefault(); void submitBooking(); }}>
                 <label>Nombre<input required maxLength={120} value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" /></label>

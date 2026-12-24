@@ -79,7 +79,7 @@
 .agenda-empty strong { color: #4c5871; font-size: 11px; }
 .agenda-empty small { font-size: 9px; }
 .appointment-card { display: grid; grid-template-columns: 76px minmax(180px, 1fr) 160px 315px; align-items: center; gap: 14px; min-height: 99px; padding: 13px 14px; border: 1px solid #e8eaf0; border-radius: 9px; background: #fff; box-shadow: 0 3px 10px #18213c05; transition: opacity .15s, background .15s; }
-.appointment-card.status-cancelled, .appointment-card.status-no-show { background: #fafafd; }
+.appointment-card.status-cancelled, .appointment-card.status-expired { background: #fafafd; }
 .appointment-time { align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-right: 10px; border-right: 1px solid #eef0f4; }
 .appointment-time strong { color: #293650; font-size: 14px; font-variant-numeric: tabular-nums; }
 .appointment-time span { color: #9ba1af; font-size: 8px; }
@@ -99,19 +99,21 @@
 .status-pill i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .status-pill-confirmed { color: #378667; background: #eaf6ef; }
 .status-pill-pending { color: #aa7938; background: #fbf3e5; }
+.status-pill-completed { color: #5549c4; background: #f0efff; }
 .status-pill-cancelled { color: #9a6471; background: #f8eaed; }
-.status-pill-no-show { color: #727b8c; background: #eef0f4; }
+.status-pill-expired { color: #727b8c; background: #eef0f4; }
 .appointment-status > small { display: block; margin-top: 6px; color: #a0a5b0; font-size: 8px; }
 .appointment-actions { min-width: 0; }
 .whatsapp-link { min-height: 29px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #d6ece0; border-radius: 6px; color: #27805e; background: #f1f9f4; text-decoration: none; font-size: 8px; font-weight: 650; }
 .whatsapp-link:hover { background: #e7f5ec; }
 .whatsapp-mark { font-size: 12px; }
 .external-mark { margin-left: auto; padding-right: 7px; color: #63a58a; font-size: 11px; }
-.appointment-action-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+.appointment-action-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin-top: 6px; }
 .appointment-action-buttons button { min-height: 27px; padding: 0 4px; border: 1px solid #e6e8ee; border-radius: 5px; color: #68738a; background: #fff; font-size: 7px; font-weight: 600; white-space: nowrap; }
 .appointment-action-buttons button span { margin-right: 3px; font-size: 10px; }
 .appointment-action-buttons button:hover:not(:disabled) { border-color: #bdb8ee; color: #5e53c9; background: #f8f7ff; }
 .appointment-action-buttons .action-confirm:hover:not(:disabled) { border-color: #add8c3; color: #347f60; background: #f1f9f4; }
+.appointment-action-buttons .action-complete:hover:not(:disabled) { border-color: #c7c2f2; color: #5549c4; background: #f4f2ff; }
 .appointment-action-buttons .action-cancel:hover:not(:disabled) { border-color: #e8c5ce; color: #a25266; background: #fff7f8; }
 .appointment-action-buttons button:disabled { color: #bfc3cc; background: #f9fafb; cursor: default; }
 .agenda-footnote { display: flex; align-items: center; gap: 7px; margin-top: 15px; color: #989eac; font-size: 9px; }
@@ -121,8 +123,6 @@
 .agenda-toast { position: fixed; right: 20px; bottom: 20px; z-index: 5; display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 32px); padding: 12px 13px; border: 1px solid #dce8e1; border-radius: 8px; color: #3d6e58; background: #fff; box-shadow: 0 9px 30px #18213c1c; font-size: 10px; }
 .agenda-toast > span { width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #4d9b73; font-size: 11px; }
 .agenda-toast button { margin-left: 5px; padding: 0 3px; border: 0; color: #859087; background: transparent; font-size: 17px; }
-.status-pill-conflict { color: #a4553e; background: #fff0e9; }
-.appointment-card.status-conflict { border-color: #f0d6c8; background: #fffaf7; }
 .agenda-review-alert, .agenda-storage-error { display: flex; flex-direction: column; gap: 4px; margin-top: 15px; padding: 12px 14px; border: 1px solid #f0cdbd; border-radius: 8px; color: #8f4e38; background: #fff4ee; font-size: 10px; line-height: 1.45; }
 .agenda-review-alert strong { font-size: 11px; }
 .agenda-storage-error { border-color: #e8c5ce; color: #8e4658; background: #fff5f7; }

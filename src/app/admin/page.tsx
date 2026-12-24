@@ -7,7 +7,7 @@ import { getAvailableSlots } from "../../lib/availability";
 import { getProfessionalHoursForDate } from "../../lib/appointment-schedule";
 import { validateBookingCreation } from "../../lib/booking-rules";
 import { createClient } from "../../lib/supabase/client";
-import type { Database } from "../../lib/supabase/database.types";
+import type { AppointmentStatus, Database } from "../../lib/supabase/database.types";
 import AdminAccountMenu from "./account-menu";
 
 type Tenant = Database["public"]["Tables"]["tenants"]["Row"];
@@ -18,7 +18,7 @@ type Payment = Database["public"]["Tables"]["payments"]["Row"];
 type BlockedTime = Database["public"]["Tables"]["blocked_times"]["Row"];
 type ProfessionalHours =
   Database["public"]["Functions"]["public_booking_professional_hours"]["Returns"];
-type AgendaStatus = "confirmed" | "pending" | "cancelled" | "conflict";
+type AgendaStatus = AppointmentStatus | "expired";
 type BalancePeriod = "today" | "week" | "month";
 type BalanceBreakdownItem = {
   id: string;
@@ -28,10 +28,11 @@ type BalanceBreakdownItem = {
 };
 
 const STATUS_LABELS: Record<AgendaStatus, string> = {
-  confirmed: "Confirmado",
   pending: "Pendiente de pago",
+  confirmed: "Confirmado",
+  completed: "Completado",
   cancelled: "Cancelado",
-  conflict: "Requiere revisión",
+  expired: "Pendiente vencido",
 };
 
 function getDateChoices(timeZone: string) {
@@ -155,15 +156,22 @@ function formatCurrencyTotals(amounts: Record<string, number>) {
   return entries.map(([currency, amount]) => formatCurrency(amount, currency)).join(" · ");
 }
 
-function appointmentStatus(status: string): AgendaStatus {
-  if (status === "confirmado" || status === "confirmada") return "confirmed";
-  if (status === "pendiente_pago") return "pending";
-  if (status === "conflicto_revision") return "conflict";
-  return "cancelled";
+function appointmentStatus(appointment: Appointment): AgendaStatus {
+  if (
+    appointment.status === "pending" &&
+    (appointment.expires_at === null ||
+      Date.parse(appointment.expires_at) <= Date.now())
+  ) {
+    return "expired";
+  }
+  return appointment.status;
 }
 
-function isActive(status: string) {
-  return status === "confirmado" || status === "confirmada" || status === "pendiente_pago";
+function isActive(appointment: Appointment) {
+  return appointment.status === "confirmed" ||
+    (appointment.status === "pending" &&
+      appointment.expires_at !== null &&
+      Date.parse(appointment.expires_at) > Date.now());
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -448,16 +456,15 @@ export default function AdminAgendaPage() {
   const dateAppointments = appointments.filter(
     (appointment) => dateKey(appointment.starts_at, tenant?.timezone ?? "America/Argentina/Buenos_Aires") === selectedDate,
   );
-  const activeAppointments = dateAppointments.filter((appointment) => isActive(appointment.status));
-  const confirmedCount = activeAppointments.filter((appointment) => appointmentStatus(appointment.status) === "confirmed").length;
-  const pendingCount = activeAppointments.filter((appointment) => appointmentStatus(appointment.status) === "pending").length;
-  const reviewAppointments = dateAppointments.filter((appointment) => appointment.status === "conflicto_revision");
+  const activeAppointments = dateAppointments.filter(isActive);
+  const confirmedCount = activeAppointments.filter((appointment) => appointment.status === "confirmed").length;
+  const pendingCount = activeAppointments.filter((appointment) => appointment.status === "pending").length;
   const balanceSummary = useMemo(() => {
     const range = getBalanceRange(balancePeriod, tenant?.timezone ?? "America/Argentina/Buenos_Aires");
     const includedAppointments = appointments.filter((appointment) =>
       appointment.starts_at >= range.start &&
       appointment.starts_at < range.end &&
-      (appointment.status === "confirmado" || appointment.status === "confirmada" || appointment.status === "completado"),
+      appointment.status === "completed",
     );
     const paidByAppointment = new Map<string, Record<string, number>>();
     for (const payment of payments) {
@@ -469,7 +476,7 @@ export default function AdminAgendaPage() {
 
     const totals: Record<string, number> = {};
     const deposits: Record<string, number> = {};
-    const localBalances: Record<string, number> = {};
+    const localCollections: Record<string, number> = {};
     const servicesById = new Map<string, BalanceBreakdownItem>();
     const professionalsById = new Map<string, BalanceBreakdownItem>();
     let webCount = 0;
@@ -487,7 +494,7 @@ export default function AdminAgendaPage() {
       for (const [paidCurrency, paidAmount] of Object.entries(paidAmounts)) {
         addCurrencyAmount(deposits, paidCurrency, paidAmount);
       }
-      addCurrencyAmount(localBalances, currency, Math.max(0, amount - paidForService));
+      addCurrencyAmount(localCollections, currency, Math.max(0, amount - paidForService));
 
       const serviceItem = servicesById.get(appointment.service_id) ?? {
         id: appointment.service_id,
@@ -527,7 +534,7 @@ export default function AdminAgendaPage() {
       manualCount,
       totals,
       deposits,
-      localBalances,
+      localCollections,
       services: [...servicesById.values()].sort(byRevenueDescending),
       professionals: [...professionalsById.values()].sort(byRevenueDescending),
     };
@@ -571,15 +578,30 @@ export default function AdminAgendaPage() {
     if (authError) setError(authError.message);
   }
 
-  async function updateStatus(appointment: Appointment, status: "confirmado" | "cancelada") {
-    const { error: updateError } = await supabase
+  async function updateStatus(appointment: Appointment, status: AppointmentStatus) {
+    const allowedTransitions: Record<AppointmentStatus, readonly AppointmentStatus[]> = {
+      pending: ["confirmed", "cancelled"],
+      confirmed: ["completed", "cancelled"],
+      completed: [],
+      cancelled: [],
+    };
+    if (!allowedTransitions[appointment.status].includes(status)) {
+      setError("Ese cambio de estado no está permitido.");
+      return;
+    }
+
+    const { data, error: updateError } = await supabase
       .from("appointments")
       .update({ status })
       .eq("id", appointment.id)
-      .eq("tenant_id", tenant?.id ?? "");
+      .eq("tenant_id", tenant?.id ?? "")
+      .eq("status", appointment.status)
+      .select("id")
+      .maybeSingle();
     if (updateError) setError(updateError.message);
+    else if (!data) setError("El turno cambió en otra sesión. Actualizá la agenda e intentá de nuevo.");
     else {
-      setNotice(`${appointment.customer_name}: ${STATUS_LABELS[appointmentStatus(status)].toLowerCase()}.`);
+      setNotice(`${appointment.customer_name}: ${STATUS_LABELS[status].toLowerCase()}.`);
       if (session) await loadWorkspace(session.user.id);
     }
   }
@@ -709,7 +731,7 @@ export default function AdminAgendaPage() {
 
       <div className="agenda-main">
         <section className="agenda-welcome">
-          <div><div className="agenda-eyebrow"><span>{tenant.name.toLocaleUpperCase("es-AR")}</span><i /> PANEL DEL NEGOCIO</div><h1>{activeTab === "agenda" ? "Tu agenda, en orden." : "Tus números, claros."}</h1><p>{activeTab === "agenda" ? "Consultá y gestioná las reservas de tu negocio." : "Consultá la facturación de tus turnos confirmados y completados."}</p></div>
+          <div><div className="agenda-eyebrow"><span>{tenant.name.toLocaleUpperCase("es-AR")}</span><i /> PANEL DEL NEGOCIO</div><h1>{activeTab === "agenda" ? "Tu agenda, en orden." : "Tus números, claros."}</h1><p>{activeTab === "agenda" ? "Consultá y gestioná las reservas de tu negocio." : "Consultá lo cobrado en los turnos completados."}</p></div>
           {activeTab === "agenda" && <div className="agenda-welcome-actions"><button className="agenda-add-button" type="button" onClick={() => setManualOpen(true)}><span>＋</span> Turno manual</button></div>}
         </section>
 
@@ -722,8 +744,6 @@ export default function AdminAgendaPage() {
         {notice && <div className="agenda-toast" role="status"><span>✓</span>{notice}<button type="button" aria-label="Cerrar aviso" onClick={() => setNotice("")}>×</button></div>}
 
         <section className="admin-tab-panel" id="admin-agenda-panel" role="tabpanel" aria-labelledby="admin-agenda-tab" hidden={activeTab !== "agenda"}>
-          {reviewAppointments.length > 0 && <div className="agenda-review-alert" role="alert"><strong>{reviewAppointments.length} reserva(s) requieren revisión.</strong><span>Revisá el pago y la disponibilidad antes de confirmar.</span></div>}
-
           <section className="agenda-overview" aria-label="Resumen de turnos">
             <div className="agenda-overview-card"><span className="overview-icon overview-icon-violet">▦</span><span><small>Turnos del día</small><strong>{activeAppointments.length}</strong></span><span className="overview-note">en agenda</span></div>
             <div className="agenda-overview-card"><span className="overview-icon overview-icon-green">✓</span><span><small>Confirmados</small><strong>{confirmedCount}</strong></span><span className="overview-note">confirmados</span></div>
@@ -735,7 +755,7 @@ export default function AdminAgendaPage() {
           <div className="agenda-list-heading"><span>HORARIO</span><span>DETALLE DEL TURNO</span><span>ESTADO</span><span>ACCIONES</span></div>
           <section className="agenda-appointments" aria-label="Turnos del día">
             {dateAppointments.map((appointment) => {
-              const status = appointmentStatus(appointment.status);
+              const status = appointmentStatus(appointment);
               const service = services.find((item) => item.id === appointment.service_id);
               const professional = professionals.find((item) => item.id === appointment.professional_id);
               const initials = appointment.customer_name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
@@ -745,7 +765,19 @@ export default function AdminAgendaPage() {
                   <div className="appointment-time"><strong>{timeLabel(appointment.starts_at, tenant.timezone)}</strong><span>{Math.round((new Date(appointment.ends_at).getTime() - new Date(appointment.starts_at).getTime()) / 60000)} min</span></div>
                   <div className="appointment-customer"><div className="customer-avatar">{initials}</div><div className="customer-details"><strong>{appointment.customer_name}</strong><span>{service?.name ?? "Servicio eliminado"} <i /> {professional?.display_name ?? "Profesional eliminado"}</span><small>{service ? new Intl.NumberFormat("es-AR", { style: "currency", currency: service.currency, maximumFractionDigits: 0 }).format(service.price) : ""}</small></div></div>
                   <div className="appointment-status"><span className={`status-pill status-pill-${status}`}><i />{STATUS_LABELS[status]}</span><small>{appointment.origen === "web" ? "Reserva web" : "Turno manual"}</small></div>
-                  <div className="appointment-actions">{phone ? <a className="whatsapp-link" href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"><span className="whatsapp-mark">◉</span> Avisar por WhatsApp</a> : <span className="walk-in-label">Sin WhatsApp</span>}<div className="appointment-action-buttons"><button className="action-confirm" type="button" disabled={status === "confirmed" || status === "cancelled"} onClick={() => void updateStatus(appointment, "confirmado")}><span>✓</span> Confirmar</button><button className="action-cancel" type="button" disabled={status === "cancelled"} onClick={() => void updateStatus(appointment, "cancelada")}><span>×</span> Cancelar</button></div></div>
+                  <div className="appointment-actions">
+                    {phone ? <a className="whatsapp-link" href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"><span className="whatsapp-mark">◉</span> Avisar por WhatsApp</a> : <span className="walk-in-label">Sin WhatsApp</span>}
+                    {(status === "pending" || status === "expired" || status === "confirmed") && (
+                      <div className="appointment-action-buttons">
+                        {status === "pending" || status === "expired" ? (
+                          <button className="action-confirm" type="button" onClick={() => void updateStatus(appointment, "confirmed")}><span>✓</span> Confirmar pago</button>
+                        ) : (
+                          <button className="action-complete" type="button" onClick={() => void updateStatus(appointment, "completed")}><span>✓</span> Cobrar / Completar</button>
+                        )}
+                        <button className="action-cancel" type="button" onClick={() => void updateStatus(appointment, "cancelled")}><span>×</span> Cancelar</button>
+                      </div>
+                    )}
+                  </div>
                 </article>
               );
             })}
@@ -756,7 +788,7 @@ export default function AdminAgendaPage() {
 
         <section className="balance-panel admin-tab-panel" id="admin-balance-panel" role="tabpanel" aria-labelledby="admin-balance-tab" hidden={activeTab !== "balance"}>
           <header className="balance-heading">
-            <div><h2>Balance del negocio</h2><p>Turnos confirmados y completados</p></div>
+            <div><h2>Balance del negocio</h2><p>Solo turnos completados y cobrados</p></div>
             <div className="balance-period" role="group" aria-label="Período del balance">
               {([
                 ["today", "Hoy"],
@@ -769,9 +801,9 @@ export default function AdminAgendaPage() {
           </header>
 
           <section className="balance-summary" aria-label="Resumen de facturación">
-            <article className="balance-card balance-card-revenue"><span>Total facturado</span><strong>{formatCurrencyTotals(balanceSummary.totals)}</strong><small>Según el precio actual de los servicios</small></article>
-            <article className="balance-card"><span>Cantidad de turnos</span><strong>{balanceSummary.count}</strong><small>{balanceSummary.webCount} web · {balanceSummary.manualCount} manuales</small></article>
-            <article className="balance-card balance-card-payment"><span>Señas vs. saldo en el local</span><div><small>Señas cobradas</small><strong>{formatCurrencyTotals(balanceSummary.deposits)}</strong></div><div><small>Saldo en el local</small><strong>{formatCurrencyTotals(balanceSummary.localBalances)}</strong></div></article>
+            <article className="balance-card balance-card-revenue"><span>Total cobrado</span><strong>{formatCurrencyTotals(balanceSummary.totals)}</strong><small>Según el precio actual de los servicios completados</small></article>
+            <article className="balance-card"><span>Turnos completados</span><strong>{balanceSummary.count}</strong><small>{balanceSummary.webCount} web · {balanceSummary.manualCount} manuales</small></article>
+            <article className="balance-card balance-card-payment"><span>Detalle de lo cobrado</span><div><small>Señas registradas</small><strong>{formatCurrencyTotals(balanceSummary.deposits)}</strong></div><div><small>Saldo cobrado en el local</small><strong>{formatCurrencyTotals(balanceSummary.localCollections)}</strong></div></article>
           </section>
 
           <div className="balance-breakdowns">

@@ -106,7 +106,7 @@ export async function createPublicBooking(input: PublicBookingInput) {
     { origen: "web", requiere_senia: true, cliente_whatsapp: whatsapp },
     new Date(),
   );
-  if (creation.status !== "pendiente_pago") {
+  if (creation.status !== "pending") {
     throw new Error("No se pudo validar el estado inicial de la reserva.");
   }
   const available = isSlotAvailable(startsAt, {

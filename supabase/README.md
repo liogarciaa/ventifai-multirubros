@@ -37,6 +37,15 @@ Run `tenant-photos.sql` after the other schema and security scripts to create th
 public tenant photo bucket, its row-level policies, the five-photo limit, and
 the public gallery RPC.
 
+To migrate appointment states, back up the database and run
+[`appointment-statuses.sql`](./appointment-statuses.sql) after the other SQL
+scripts and before deploying the matching application version. It normalizes
+legacy appointment statuses to `pending`, `confirmed`,
+`completed`, or `cancelled`, updates the booking/availability RPCs, and enforces
+valid transitions. Legacy `conflicto_revision` rows become cancelled; review
+their related payments and issue refunds when appropriate before running it.
+Expired and cancelled appointments no longer block availability.
+
 For invitation-only access, keep email/password sign-in enabled and disable
 public sign-ups in the Supabase Auth settings. Create users through the
 Supabase invitation flow; the app intentionally has no public sign-up form.

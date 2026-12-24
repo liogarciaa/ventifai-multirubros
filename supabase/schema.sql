@@ -117,15 +117,8 @@ CREATE TABLE public.appointments (
     origen = 'manual'
     OR (cliente_whatsapp IS NOT NULL AND length(trim(cliente_whatsapp)) > 0)
   ),
-  status text NOT NULL DEFAULT 'pendiente_pago'
-    CHECK (status IN (
-      'pendiente_pago',
-      'confirmado',
-      'confirmada',
-      'conflicto_revision',
-      'cancelada',
-      'vencida'
-    )),
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'confirmed', 'completed', 'cancelled')),
   expires_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, id),
@@ -143,7 +136,7 @@ CREATE INDEX appointments_professional_starts_idx
 
 CREATE INDEX appointments_pending_expiry_idx
   ON public.appointments (expires_at)
-  WHERE status = 'pendiente_pago';
+  WHERE status = 'pending';
 
 CREATE TABLE public.blocked_times (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -195,7 +188,7 @@ SET search_path = ''
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    IF NEW.status = 'pendiente_pago' THEN
+    IF NEW.status = 'pending' THEN
       NEW.expires_at := COALESCE(
         NEW.expires_at,
         clock_timestamp() + interval '15 minutes'
@@ -204,7 +197,7 @@ BEGIN
       NEW.expires_at := NULL;
     END IF;
   ELSIF NEW.status IS DISTINCT FROM OLD.status THEN
-    IF NEW.status = 'pendiente_pago' THEN
+    IF NEW.status = 'pending' THEN
       NEW.expires_at := COALESCE(
         NEW.expires_at,
         clock_timestamp() + interval '15 minutes'
@@ -237,9 +230,9 @@ DECLARE
   appointment_is_active boolean;
 BEGIN
   appointment_is_active := COALESCE(
-    NEW.status IN ('confirmado', 'confirmada')
+    NEW.status = 'confirmed'
     OR (
-      NEW.status = 'pendiente_pago'
+      NEW.status = 'pending'
       AND NEW.expires_at > clock_timestamp()
     ),
     false
@@ -260,9 +253,9 @@ BEGIN
       AND existing.professional_id = NEW.professional_id
       AND existing.id IS DISTINCT FROM NEW.id
       AND (
-        existing.status IN ('confirmado', 'confirmada')
+        existing.status = 'confirmed'
         OR (
-          existing.status = 'pendiente_pago'
+          existing.status = 'pending'
           AND existing.expires_at > clock_timestamp()
         )
       )
@@ -283,6 +276,37 @@ CREATE TRIGGER zz_appointments_prevent_overlap
   EXECUTE FUNCTION public.prevent_appointment_overlap();
 
 REVOKE ALL ON FUNCTION public.prevent_appointment_overlap()
+  FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.prevent_invalid_appointment_status_transition()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    RETURN NEW;
+  END IF;
+
+  IF NOT (
+    (OLD.status = 'pending' AND NEW.status IN ('confirmed', 'cancelled'))
+    OR (OLD.status = 'confirmed' AND NEW.status IN ('completed', 'cancelled'))
+  ) THEN
+    RAISE EXCEPTION 'invalid appointment status transition: % -> %',
+      OLD.status, NEW.status
+      USING ERRCODE = '22023';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER appointments_status_transition
+  BEFORE UPDATE OF status ON public.appointments
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_invalid_appointment_status_transition();
+
+REVOKE ALL ON FUNCTION public.prevent_invalid_appointment_status_transition()
   FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.prevent_tenant_id_change()

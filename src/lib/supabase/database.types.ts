@@ -6,6 +6,8 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
+export type AppointmentStatus = "pending" | "confirmed" | "completed" | "cancelled";
+
 export type Database = {
   public: {
     Tables: {
@@ -139,7 +141,7 @@ export type Database = {
           origen: "web" | "manual";
           starts_at: string;
           ends_at: string;
-          status: string;
+          status: AppointmentStatus;
           expires_at: string | null;
           created_at: string;
         };
@@ -155,7 +157,7 @@ export type Database = {
           origen: "web" | "manual";
           starts_at: string;
           ends_at: string;
-          status?: string;
+          status?: AppointmentStatus;
           expires_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["appointments"]["Insert"]>;
@@ -268,7 +270,7 @@ export type Database = {
           professional_id: string;
           starts_at: string;
           ends_at: string;
-          status: string;
+          status: AppointmentStatus;
           expires_at: string | null;
         }[];
       };

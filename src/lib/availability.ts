@@ -1,3 +1,5 @@
+import type { AppointmentStatus } from "./supabase/database.types";
+
 /** A business opening interval, expressed in local 24-hour time. */
 export type BusinessHoursRange = {
   desde: string;
@@ -8,7 +10,7 @@ export type BusinessHoursRange = {
 export type AvailabilityAppointment = {
   starts_at: Date | string;
   ends_at: Date | string;
-  status: string;
+  status: AppointmentStatus;
   expires_at?: Date | string | null;
 };
 
@@ -40,8 +42,6 @@ export type AvailabilityOptions = {
 };
 
 const DEFAULT_TIME_ZONE = "America/Argentina/Buenos_Aires";
-const ACTIVE_CONFIRMATION_STATUSES = new Set(["confirmado", "confirmada"]);
-
 type ParsedRange = {
   startMinute: number;
   endMinute: number;
@@ -258,8 +258,8 @@ function isSlotAvailableAt(start: number, options: ParsedOptions): boolean {
   if (!fitsOpeningRange) return false;
 
   for (const appointment of options.appointments) {
-    const isConfirmed = ACTIVE_CONFIRMATION_STATUSES.has(appointment.status);
-    const isPending = appointment.status === "pendiente_pago";
+    const isConfirmed = appointment.status === "confirmed";
+    const isPending = appointment.status === "pending";
     if (!isConfirmed && !isPending) continue;
     if (
       isPending &&
