@@ -623,7 +623,7 @@ export default function AdminConfigurationPage() {
             <section className="management-card">
               <h3>Profesionales</h3>
               {professionals.map((professional) => (
-                <form className="management-row" key={professional.id} onSubmit={(event) => void saveProfessional(event, professional)}>
+                <form className="management-row professional-management-row" key={professional.id} onSubmit={(event) => void saveProfessional(event, professional)}>
                   <input name="name" aria-label="Nombre del profesional" required defaultValue={professional.display_name} />
                   <label className="professional-slot-duration"><span>Duración (min)</span><input name="slot_duration_minutes" aria-label="Duración promedio del turno en minutos" type="number" min="10" max="180" step="1" required defaultValue={professional.slot_duration_minutes} /></label>
                   <span>{professional.is_active ? "Activo" : "Inactivo"}</span>

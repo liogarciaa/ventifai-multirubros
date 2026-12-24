@@ -170,7 +170,9 @@
 .management-row span { flex: 1; color: #858c9d; font-size: 9px; }
 .professional-slot-duration { display: grid; flex: 0 0 105px; gap: 3px; color: #68738a; font-size: 8px; }
 .professional-slot-duration input { max-width: none !important; }
+.professional-management-row { align-items: flex-end; }
 .management-add .professional-slot-duration { flex-basis: 155px; }
+.professional-add-form { align-items: flex-end; }
 .professional-duration-help { display: block; margin: 0 0 3px; color: #858c9d; font-size: 8px; line-height: 1.4; }
 .management-row button, .management-add button { min-height: 31px; padding: 0 7px; border: 1px solid #e3e6ed; border-radius: 5px; color: #5d51cb; background: #fff; font-size: 8px; white-space: nowrap; }
 .management-add { margin-top: 5px; }
