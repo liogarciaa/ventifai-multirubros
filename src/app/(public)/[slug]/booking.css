@@ -5,7 +5,7 @@
   --booking-card: #fff;
   --booking-ink: #262a2b;
   --booking-muted: #898b89;
-  --booking-border: #e9e7e1;
+  --booking-border: #d8d5ce;
   --booking-tint: #f5f0e7;
   min-height: 100vh;
   min-width: 0;
@@ -21,7 +21,7 @@
   --booking-card: #fffdfb;
   --booking-ink: #413839;
   --booking-muted: #958989;
-  --booking-border: #eee5e1;
+  --booking-border: #ddd4cf;
   --booking-tint: #f7eeeb;
 }
 .booking-unavailable { width: min(520px, calc(100% - 36px)); min-height: 45vh; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0 auto; padding: 50px 20px; text-align: center; }
