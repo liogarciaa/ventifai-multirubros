@@ -388,3 +388,97 @@
   .working-hours-range { grid-template-columns: 1fr 1fr; }
   .working-hours-range button { grid-column: 1 / -1; min-height: 38px; }
 }
+
+@media (min-width: 761px) {
+  .agenda-page { zoom: 1; }
+  .agenda-header-inner, .agenda-main { width: min(1160px, 92vw); }
+  .management-row input, .management-add input, .management-add select,
+  .tenant-settings input, .tenant-gallery-file input,
+  .working-hours-selector select, .working-hours-range input,
+  .management-row button, .management-add button, .tenant-settings button,
+  .tenant-gallery-file input::file-selector-button, .tenant-gallery-upload,
+  .tenant-gallery-admin-item button, .working-hours-range button,
+  .working-hours-add, .working-hours-save, .working-hours-discard,
+  .configuration-back-link {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .admin-tabs button { min-height: 44px; font-size: 12px; }
+  .agenda-overview-card { min-height: 88px; }
+  .agenda-overview-card small, .overview-note { font-size: 11px; }
+  .agenda-overview-card strong { font-size: 19px; }
+  .agenda-day-heading h2 { font-size: 18px; }
+  .agenda-day-heading p, .agenda-date-nav strong { font-size: 12px; }
+  .agenda-date-arrow { width: 44px; height: 44px; }
+  .agenda-date-chip { width: 60px; height: 64px; }
+  .agenda-date-chip span { font-size: 11px; }
+  .agenda-date-chip strong { font-size: 16px; }
+  .agenda-list-heading { font-size: 10px; }
+  .appointment-card { min-height: 112px; }
+  .appointment-time strong { font-size: 16px; }
+  .appointment-time span, .customer-details > span, .customer-details > small,
+  .appointment-status > small { font-size: 11px; }
+  .customer-avatar { width: 40px; height: 40px; font-size: 12px; }
+  .customer-details > strong { font-size: 13px; }
+  .status-pill { padding: 6px 9px; font-size: 11px; }
+  .whatsapp-link, .walk-in-label { min-height: 44px; font-size: 12px; }
+  .appointment-action-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  .appointment-action-buttons button { min-height: 44px; padding: 0 8px; font-size: 12px; }
+  .appointment-action-buttons button span { font-size: 13px; }
+  .agenda-footnote { font-size: 11px; }
+  .agenda-footer { font-size: 10px; }
+  .balance-heading p, .balance-card > span, .balance-card > small,
+  .balance-card-payment > div small, .balance-list-card li span,
+  .balance-empty { font-size: 12px; }
+  .balance-period button { min-height: 44px; font-size: 12px; }
+  .balance-card-payment > div strong, .balance-list-card li strong { font-size: 13px; }
+}
+
+.agenda-page .management-card,
+.agenda-page .balance-card,
+.agenda-page .balance-list-card,
+.agenda-page .agenda-overview-card,
+.agenda-page .appointment-card,
+.agenda-page .working-hours-day,
+.agenda-page .tenant-gallery-admin-item {
+  border-color: #d5dae3;
+}
+.agenda-page .working-hours-card,
+.agenda-page .admin-tabs,
+.agenda-page .balance-period,
+.agenda-page .agenda-date-nav,
+.agenda-page .agenda-date-chip {
+  border-color: #d5dae3;
+}
+.agenda-page .management-row,
+.agenda-page .management-add,
+.agenda-page .tenant-gallery-file,
+.agenda-page .tenant-gallery-admin-item button,
+.agenda-page .working-hours-day legend,
+.agenda-page .working-hours-range {
+  border-color: #e1e5ec;
+}
+.agenda-page .management-row input,
+.agenda-page .management-add input,
+.agenda-page .management-add select,
+.agenda-page .tenant-settings input,
+.agenda-page .manual-field input,
+.agenda-page .manual-field select,
+.agenda-page .working-hours-selector select,
+.agenda-page .working-hours-range input {
+  border-color: #cbd2de;
+}
+.agenda-page .management-row button,
+.agenda-page .management-add button,
+.agenda-page .tenant-gallery-file input::file-selector-button,
+.agenda-page .manual-cancel-button,
+.agenda-page .manual-modal-close,
+.agenda-page .appointment-action-buttons button,
+.agenda-page .working-hours-range button,
+.agenda-page .working-hours-add,
+.agenda-page .working-hours-discard {
+  border-color: #cbd2de;
+}
+.agenda-page .working-hours-range button:hover {
+  border-color: #e8c5ce;
+}
