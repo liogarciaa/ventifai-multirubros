@@ -164,9 +164,24 @@
 .management-card { min-width: 0; padding: 15px; border: 1px solid #e8eaf0; border-radius: 9px; background: #fff; }
 .management-card h3 { margin: 0 0 11px; color: #303b53; font-size: 12px; }
 .management-row, .management-add { display: flex; align-items: center; gap: 6px; padding: 7px 0; border-top: 1px solid #f0f1f5; }
+.service-management-row { flex-wrap: wrap; align-items: flex-end; }
 .management-row input, .management-add input, .management-add select { min-width: 0; width: 100%; min-height: 32px; padding: 0 7px; border: 1px solid #e1e4eb; border-radius: 5px; color: #303b53; font: inherit; font-size: 9px; }
 .management-row input:first-child { flex: 1.5; }
 .management-row input:not(:first-child) { max-width: 76px; }
+.service-deposit-control { display: grid; flex: 0 0 82px; gap: 3px; color: #68738a; font-size: 8px; }
+.service-deposit-control input, .service-deposit-control select, .service-management-row select { min-width: 0; width: 100%; min-height: 32px; padding: 0 5px; border: 1px solid #e1e4eb; border-radius: 5px; color: #303b53; background: #fff; font: inherit; font-size: 9px; }
+.service-deposit-control input { max-width: none !important; }
+.service-deposit-help { display: block; margin-top: 5px; color: #858c9d; font-size: 8px; line-height: 1.5; }
+.mercado-pago-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mercado-pago-card-heading h3 { margin-bottom: 7px; }
+.mercado-pago-status { padding: 4px 7px; border-radius: 10px; color: #88652c; background: #fbf2e3; font-size: 8px; }
+.mercado-pago-status.connected { color: #358d6d; background: #eaf6ef; }
+.mercado-pago-description { margin: 4px 0 12px; color: #68738a; font-size: 9px; line-height: 1.5; }
+.mercado-pago-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mercado-pago-connect-button, .mercado-pago-disconnect-button { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; padding: 0 10px; border: 1px solid #675bd4; border-radius: 5px; color: #fff; background: #675bd4; font-size: 9px; text-decoration: none; }
+.mercado-pago-connect-button:hover { background: #5549c4; }
+.mercado-pago-disconnect-button { border-color: #e3e6ed; color: #8a4e59; background: #fff; cursor: pointer; }
+.mercado-pago-disconnect-button:disabled { color: #a0a5b1; cursor: not-allowed; }
 .management-row span { flex: 1; color: #858c9d; font-size: 9px; }
 .professional-slot-duration { display: grid; flex: 0 0 105px; gap: 3px; color: #68738a; font-size: 8px; }
 .professional-slot-duration input { max-width: none !important; }

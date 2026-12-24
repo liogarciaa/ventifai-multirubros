@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { createClient } from "../../../lib/supabase/client";
 import type { Database, Json } from "../../../lib/supabase/database.types";
+import {
+  calculateDepositAmount,
+  type DepositType,
+} from "../../../features/payments/schemas/deposit";
 import AdminAccountMenu from "../account-menu";
 import TenantGalleryManager from "../tenant-gallery-manager";
 
@@ -15,6 +19,11 @@ type Professional = Database["public"]["Tables"]["professionals"]["Row"];
 type BlockedTime = Database["public"]["Tables"]["blocked_times"]["Row"];
 type WorkingHour = Database["public"]["Tables"]["professional_working_hours"]["Row"];
 type WorkingHourDraft = Pick<WorkingHour, "weekday" | "start_time" | "end_time">;
+type MercadoPagoStatus = {
+  connected: boolean;
+  mpUserId: string | null;
+  connectedAt: string | null;
+};
 
 const WEEKDAYS = [
   "Domingo",
@@ -130,6 +139,16 @@ function validateWorkingHours(rows: WorkingHourDraft[]) {
   return "";
 }
 
+function parseDepositType(value: FormDataEntryValue | null): DepositType | null {
+  return value === "none" || value === "fixed" || value === "percentage"
+    ? value
+    : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export default function AdminConfigurationPage() {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -149,6 +168,8 @@ export default function AdminConfigurationPage() {
   const [serviceName, setServiceName] = useState("");
   const [serviceDuration, setServiceDuration] = useState("30");
   const [servicePrice, setServicePrice] = useState("");
+  const [newDepositType, setNewDepositType] = useState<DepositType>("none");
+  const [newDepositValue, setNewDepositValue] = useState("0");
   const [newProfessionalName, setNewProfessionalName] = useState("");
   const [newProfessionalSlotDuration, setNewProfessionalSlotDuration] = useState("30");
   const [blockProfessionalId, setBlockProfessionalId] = useState("");
@@ -157,6 +178,54 @@ export default function AdminConfigurationPage() {
   const [blockEnd, setBlockEnd] = useState("10:00");
   const [blockDescription, setBlockDescription] = useState("");
   const [savingHoursId, setSavingHoursId] = useState<string | null>(null);
+  const [mercadoPagoStatus, setMercadoPagoStatus] =
+    useState<MercadoPagoStatus>({
+      connected: false,
+      mpUserId: null,
+      connectedAt: null,
+    });
+  const [mercadoPagoLoading, setMercadoPagoLoading] = useState(false);
+  const [mercadoPagoBusy, setMercadoPagoBusy] = useState(false);
+  const [mercadoPagoError, setMercadoPagoError] = useState("");
+
+  const loadMercadoPagoStatus = useCallback(async (tenantId: string) => {
+    setMercadoPagoLoading(true);
+    setMercadoPagoError("");
+    try {
+      const response = await fetch(
+        `/api/mp/status?tenant_id=${encodeURIComponent(tenantId)}`,
+        { cache: "no-store" },
+      );
+      const result: unknown = await response.json();
+      if (!response.ok || !isRecord(result)) {
+        throw new Error(
+          isRecord(result) && typeof result.error === "string"
+            ? result.error
+            : "No se pudo consultar la conexión de Mercado Pago.",
+        );
+      }
+      if (
+        typeof result.connected !== "boolean" ||
+        (result.mpUserId !== null && typeof result.mpUserId !== "string") ||
+        (result.connectedAt !== null && typeof result.connectedAt !== "string")
+      ) {
+        throw new Error("La respuesta de conexión de Mercado Pago no es válida.");
+      }
+      setMercadoPagoStatus({
+        connected: result.connected,
+        mpUserId: result.mpUserId,
+        connectedAt: result.connectedAt,
+      });
+    } catch (statusError) {
+      setMercadoPagoError(
+        statusError instanceof Error
+          ? statusError.message
+          : "No se pudo consultar la conexión de Mercado Pago.",
+      );
+    } finally {
+      setMercadoPagoLoading(false);
+    }
+  }, []);
 
   const loadWorkspace = useCallback(async (userId: string) => {
     setError("");
@@ -216,6 +285,7 @@ export default function AdminConfigurationPage() {
       ]),
     );
     setTenant(loadedTenant);
+    void loadMercadoPagoStatus(loadedTenant.id);
     setServices(servicesResult.data ?? []);
     setProfessionals(nextProfessionals);
     setBlockedTimes(blocksResult.data ?? []);
@@ -229,7 +299,7 @@ export default function AdminConfigurationPage() {
     setHoursLoadingError(hoursResult.error?.message ?? "");
     setBlockDate((current) => current || localDateKey(loadedTenant.timezone));
     setLoading(false);
-  }, [router, supabase]);
+  }, [loadMercadoPagoStatus, router, supabase]);
 
   useEffect(() => {
     let active = true;
@@ -255,9 +325,58 @@ export default function AdminConfigurationPage() {
     };
   }, [loadWorkspace, supabase]);
 
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("mp");
+    if (!result) return;
+    if (result === "connected") {
+      setNotice("Cuenta de Mercado Pago conectada.");
+      if (tenant) void loadMercadoPagoStatus(tenant.id);
+    } else if (result === "cancelled") {
+      setNotice("Se canceló la conexión con Mercado Pago.");
+    } else {
+      setError("No se pudo conectar Mercado Pago. Revisá la configuración e intentá de nuevo.");
+    }
+    router.replace("/admin/configuracion");
+  }, [loadMercadoPagoStatus, router, tenant]);
+
   async function signOut() {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(signOutError.message);
+  }
+
+  async function disconnectMercadoPago() {
+    if (!tenant || !window.confirm("¿Desconectar la cuenta de Mercado Pago?")) return;
+    setMercadoPagoBusy(true);
+    setMercadoPagoError("");
+    try {
+      const response = await fetch("/api/mp/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tenantId: tenant.id }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        throw new Error(
+          isRecord(result) && typeof result.error === "string"
+            ? result.error
+            : "No se pudo desconectar Mercado Pago.",
+        );
+      }
+      setMercadoPagoStatus({
+        connected: false,
+        mpUserId: null,
+        connectedAt: null,
+      });
+      setNotice("Cuenta de Mercado Pago desconectada.");
+    } catch (disconnectError) {
+      setMercadoPagoError(
+        disconnectError instanceof Error
+          ? disconnectError.message
+          : "No se pudo desconectar Mercado Pago.",
+      );
+    } finally {
+      setMercadoPagoBusy(false);
+    }
   }
 
   async function updateTenant(event: FormEvent<HTMLFormElement>) {
@@ -285,12 +404,27 @@ export default function AdminConfigurationPage() {
     event.preventDefault();
     if (!tenant) return;
     setError("");
+    const price = Number(servicePrice);
+    const depositValue =
+      newDepositType === "none" ? 0 : Number(newDepositValue);
+    try {
+      calculateDepositAmount(price, newDepositType, depositValue);
+    } catch (depositError) {
+      setError(
+        depositError instanceof Error
+          ? depositError.message
+          : "La configuración de la seña no es válida.",
+      );
+      return;
+    }
     const { error: insertError } = await supabase.from("services").insert({
       tenant_id: tenant.id,
       name: serviceName.trim(),
       duration_minutes: Number(serviceDuration),
-      price: Number(servicePrice),
+      price,
       currency: "ARS",
+      deposit_type: newDepositType,
+      deposit_value: depositValue,
       sort_order: services.length,
     });
     if (insertError) setError(insertError.message);
@@ -298,6 +432,8 @@ export default function AdminConfigurationPage() {
       setServiceName("");
       setServiceDuration("30");
       setServicePrice("");
+      setNewDepositType("none");
+      setNewDepositValue("0");
       setNotice("Servicio agregado.");
       if (session) await loadWorkspace(session.user.id);
     }
@@ -307,10 +443,30 @@ export default function AdminConfigurationPage() {
     event.preventDefault();
     setError("");
     const values = new FormData(event.currentTarget);
+    const depositType = parseDepositType(values.get("deposit_type"));
+    const price = Number(values.get("price"));
+    const depositValue =
+      depositType === "none" ? 0 : Number(values.get("deposit_value"));
+    if (!depositType) {
+      setError("Elegí una configuración válida para la seña.");
+      return;
+    }
+    try {
+      calculateDepositAmount(price, depositType, depositValue);
+    } catch (depositError) {
+      setError(
+        depositError instanceof Error
+          ? depositError.message
+          : "La configuración de la seña no es válida.",
+      );
+      return;
+    }
     const { error: updateError } = await supabase.from("services").update({
       name: String(values.get("name")).trim(),
       duration_minutes: Number(values.get("duration")),
-      price: Number(values.get("price")),
+      price,
+      deposit_type: depositType,
+      deposit_value: depositValue,
     }).eq("id", service.id);
     if (updateError) setError(updateError.message);
     else if (session) await loadWorkspace(session.user.id);
@@ -604,10 +760,12 @@ export default function AdminConfigurationPage() {
             <section className="management-card">
               <h3>Servicios</h3>
               {services.map((service) => (
-                <form className="management-row" key={service.id} onSubmit={(event) => void saveService(event, service)}>
+                <form className="management-row service-management-row" key={service.id} onSubmit={(event) => void saveService(event, service)}>
                   <input name="name" aria-label="Nombre del servicio" required defaultValue={service.name} />
                   <input name="duration" aria-label="Duración en minutos" type="number" min="5" required defaultValue={service.duration_minutes} />
                   <input name="price" aria-label="Precio" type="number" min="0" required defaultValue={service.price} />
+                  <label className="service-deposit-control"><span>Seña</span><select name="deposit_type" aria-label="Tipo de seña" defaultValue={service.deposit_type}><option value="none">A coordinar</option><option value="fixed">Monto fijo</option><option value="percentage">Porcentaje</option></select></label>
+                  <label className="service-deposit-control"><span>Monto / %</span><input name="deposit_value" aria-label="Monto o porcentaje de la seña" type="number" min="0" step="0.01" defaultValue={service.deposit_value} /></label>
                   <button type="submit">Guardar</button>
                   <button type="button" onClick={() => void toggleService(service)}>{service.is_active ? "Pausar" : "Activar"}</button>
                 </form>
@@ -616,8 +774,15 @@ export default function AdminConfigurationPage() {
                 <input required aria-label="Nuevo servicio" placeholder="Servicio" value={serviceName} onChange={(event) => setServiceName(event.target.value)} />
                 <input required type="number" min="5" aria-label="Duración" value={serviceDuration} onChange={(event) => setServiceDuration(event.target.value)} />
                 <input required type="number" min="0" aria-label="Precio" placeholder="$" value={servicePrice} onChange={(event) => setServicePrice(event.target.value)} />
+                <select aria-label="Tipo de seña del nuevo servicio" value={newDepositType} onChange={(event) => { const value = parseDepositType(event.target.value); if (value) { setNewDepositType(value); if (value === "none") setNewDepositValue("0"); } }}>
+                  <option value="none">A coordinar</option>
+                  <option value="fixed">Seña fija</option>
+                  <option value="percentage">Seña %</option>
+                </select>
+                <input type="number" min="0" step="0.01" aria-label="Monto o porcentaje de seña" placeholder="Seña" value={newDepositValue} disabled={newDepositType === "none"} onChange={(event) => setNewDepositValue(event.target.value)} />
                 <button type="submit">＋ Agregar</button>
               </form>
+              <small className="service-deposit-help">Si el valor queda en cero o en “A coordinar”, no se crea un pago online.</small>
             </section>
 
             <section className="management-card">
@@ -637,6 +802,63 @@ export default function AdminConfigurationPage() {
                 <label className="professional-slot-duration"><span>Duración promedio del turno (minutos)</span><input name="slot_duration_minutes" aria-label="Duración promedio del turno en minutos" type="number" min="10" max="180" step="1" required value={newProfessionalSlotDuration} onChange={(event) => setNewProfessionalSlotDuration(event.target.value)} /></label>
                 <button type="submit">＋ Agregar</button>
               </form>
+            </section>
+          </div>
+        </section>
+
+        <section className="business-management configuration-management">
+          <div className="configuration-section-heading"><h2>Pagos</h2><p>Configurá dónde se acreditan las señas de tus reservas.</p></div>
+          <div className="management-grid">
+            <section className="management-card mercado-pago-card">
+              <div className="mercado-pago-card-heading">
+                <h3>Mercado Pago</h3>
+                <span className={mercadoPagoStatus.connected ? "mercado-pago-status connected" : "mercado-pago-status"}>
+                  {mercadoPagoLoading
+                    ? "Consultando…"
+                    : mercadoPagoStatus.connected
+                      ? "Conectada"
+                      : "Sin conectar"}
+                </span>
+              </div>
+              {mercadoPagoStatus.connected ? (
+                <p className="mercado-pago-description">
+                  Cuenta {mercadoPagoStatus.mpUserId}
+                  {mercadoPagoStatus.connectedAt
+                    ? ` · conectada el ${new Date(mercadoPagoStatus.connectedAt).toLocaleDateString("es-AR")}`
+                    : ""}
+                </p>
+              ) : (
+                <p className="mercado-pago-description">
+                  Las señas se acreditan directamente en la cuenta Mercado Pago del dueño.
+                </p>
+              )}
+              {mercadoPagoError && <p className="configuration-hours-error" role="alert">{mercadoPagoError}</p>}
+              {role === "owner" ? (
+                <div className="mercado-pago-actions">
+                  <a
+                    className="mercado-pago-connect-button"
+                    href={`/api/mp/connect?tenant_id=${encodeURIComponent(tenant.id)}`}
+                  >
+                    {mercadoPagoStatus.connected
+                      ? "Reconectar cuenta"
+                      : "Conectar con Mercado Pago"}
+                  </a>
+                  {mercadoPagoStatus.connected && (
+                    <button
+                      className="mercado-pago-disconnect-button"
+                      type="button"
+                      disabled={mercadoPagoBusy || mercadoPagoLoading}
+                      onClick={() => void disconnectMercadoPago()}
+                    >
+                      {mercadoPagoBusy ? "Desconectando…" : "Desconectar"}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <small className="service-deposit-help">
+                  Solo el dueño del negocio puede conectar o desconectar la cuenta.
+                </small>
+              )}
             </section>
           </div>
         </section>

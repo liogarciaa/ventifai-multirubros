@@ -1,8 +1,18 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { isSlotAvailable } from "../availability";
 import { getProfessionalHoursForDate } from "../appointment-schedule";
 import { validateBookingCreation } from "../booking-rules";
+import { calculateDepositAmount } from "../../features/payments/schemas/deposit";
+import {
+  createCheckoutOrder,
+  getAppUrl,
+  getPaymentStatusFromOrder,
+  getTenantAccessToken,
+} from "../../features/payments/server/mercado-pago";
+import { processMercadoPagoWebhookEvent } from "../../features/payments/server/process-mercado-pago-webhook";
+import { createAdminClient } from "./admin";
 import { createClient } from "./server";
 
 export type PublicBookingInput = {
@@ -95,6 +105,14 @@ export async function createPublicBooking(input: PublicBookingInput) {
   if (!tenant || !service || !professional) {
     throw new Error("El negocio, servicio o profesional ya no están disponibles.");
   }
+  const depositAmount = calculateDepositAmount(
+    service.price,
+    service.deposit_type,
+    service.deposit_value,
+  );
+  if (depositAmount > 0 && !customerEmail) {
+    throw new Error("Ingresá tu email para continuar con el pago de la seña.");
+  }
 
   const date = new Intl.DateTimeFormat("en-CA", {
     timeZone: tenant.timezone,
@@ -138,6 +156,33 @@ export async function createPublicBooking(input: PublicBookingInput) {
     throw new Error("Ese horario ya no está disponible. Elegí otro.");
   }
 
+  let admin: ReturnType<typeof createAdminClient> | null = null;
+  let tenantId: string | null = null;
+  let paymentAccess: Awaited<ReturnType<typeof getTenantAccessToken>> | null = null;
+  let notificationUrl: string | null = null;
+  if (depositAmount > 0) {
+    admin = createAdminClient();
+    const { data: tenantRecord, error: tenantError } = await admin
+      .from("tenants")
+      .select("id")
+      .eq("slug", input.tenantSlug)
+      .eq("status", "active")
+      .eq("activo", true)
+      .maybeSingle();
+    if (tenantError) {
+      throw new Error(`No se pudo validar el negocio para cobrar: ${tenantError.message}`);
+    }
+    if (!tenantRecord) {
+      throw new Error("El negocio ya no está disponible para recibir reservas.");
+    }
+    tenantId = tenantRecord.id;
+    paymentAccess = await getTenantAccessToken(tenantId);
+    notificationUrl = new URL(
+      "/api/webhooks/mercadopago",
+      getAppUrl(),
+    ).toString();
+  }
+
   const { data, error } = await supabase.rpc("create_public_booking", {
     p_tenant_slug: input.tenantSlug,
     p_service_id: input.serviceId,
@@ -156,5 +201,128 @@ export async function createPublicBooking(input: PublicBookingInput) {
     }
     throw new Error(error.message);
   }
-  return { id: data };
+
+  if (depositAmount === 0) return { id: data, checkoutUrl: null };
+  if (!admin || !tenantId || !paymentAccess || !customerEmail || !notificationUrl) {
+    throw new Error("No se pudo preparar el pago de la seña.");
+  }
+
+  const idempotencyKey = randomUUID();
+  const { data: payment, error: paymentInsertError } = await admin
+    .from("payments")
+    .insert({
+      tenant_id: tenantId,
+      appointment_id: data,
+      provider: "mercado_pago",
+      external_reference: data,
+      status: "created",
+      amount: depositAmount,
+      currency: service.currency,
+      idempotency_key: idempotencyKey,
+    })
+    .select("id")
+    .single();
+  if (paymentInsertError) {
+    const { error: cancelError } = await admin
+      .from("appointments")
+      .update({ status: "cancelled" })
+      .eq("tenant_id", tenantId)
+      .eq("id", data)
+      .eq("status", "pending");
+    if (cancelError) {
+      console.error("[Reserva] No se pudo liberar una reserva sin pago:", cancelError.message);
+    }
+    throw new Error(`No se pudo registrar el pago de la seña: ${paymentInsertError.message}`);
+  }
+
+  let order: Awaited<ReturnType<typeof createCheckoutOrder>>;
+  try {
+    order = await createCheckoutOrder({
+      accessToken: paymentAccess.accessToken,
+      amount: depositAmount,
+      appointmentId: data,
+      customerEmail,
+      expectedMpUserId: paymentAccess.mpUserId,
+      idempotencyKey,
+      notificationUrl,
+      serviceName: service.name,
+      tenantSlug: input.tenantSlug,
+    });
+  } catch (orderError) {
+    const { error: paymentCancelError } = await admin
+      .from("payments")
+      .update({ status: "cancelled" })
+      .eq("id", payment.id);
+    const { error: appointmentCancelError } = await admin
+      .from("appointments")
+      .update({ status: "cancelled" })
+      .eq("tenant_id", tenantId)
+      .eq("id", data)
+      .eq("status", "pending");
+    if (paymentCancelError || appointmentCancelError) {
+      console.error("[Reserva] Falló la limpieza del intento de pago:", {
+        payment: paymentCancelError?.message,
+        appointment: appointmentCancelError?.message,
+      });
+      throw new Error(
+        "No se pudo crear el link de pago ni liberar correctamente el horario. Contactá al negocio.",
+      );
+    }
+    throw new Error(
+      orderError instanceof Error
+        ? orderError.message
+        : "No se pudo crear el link de pago.",
+    );
+  }
+
+  const { error: orderUpdateError } = await admin
+    .from("payments")
+    .update({
+      mp_order_id: order.id,
+      status: getPaymentStatusFromOrder(order.status),
+    })
+    .eq("id", payment.id);
+  if (orderUpdateError) {
+    const { error: paymentCancelError } = await admin
+      .from("payments")
+      .update({ status: "cancelled" })
+      .eq("id", payment.id);
+    const { error: appointmentCancelError } = await admin
+      .from("appointments")
+      .update({ status: "cancelled" })
+      .eq("tenant_id", tenantId)
+      .eq("id", data)
+      .eq("status", "pending");
+    console.error("[Reserva] No se pudo guardar la orden de Mercado Pago:", {
+      order: orderUpdateError.message,
+      payment: paymentCancelError?.message,
+      appointment: appointmentCancelError?.message,
+    });
+    throw new Error("No se pudo guardar el link de pago. Volvé a intentar la reserva.");
+  }
+
+  const { data: earlyEvents, error: earlyEventsError } = await admin
+    .from("mercado_pago_webhook_events")
+    .select("event_key")
+    .eq("mp_order_id", order.id)
+    .eq("status", "pending");
+  if (earlyEventsError) {
+    console.error(
+      "[Reserva] No se pudieron reintentar notificaciones tempranas:",
+      earlyEventsError.message,
+    );
+  } else {
+    for (const event of earlyEvents) {
+      try {
+        await processMercadoPagoWebhookEvent(event.event_key);
+      } catch (eventError) {
+        console.error(
+          "[Reserva] No se pudo procesar una notificación temprana:",
+          eventError,
+        );
+      }
+    }
+  }
+
+  return { id: data, checkoutUrl: order.checkoutUrl };
 }

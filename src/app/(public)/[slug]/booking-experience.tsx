@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { RUBROS } from "../../../config/rubros";
 import { getProfessionalHoursForDate } from "../../../lib/appointment-schedule";
 import { getAvailableSlots } from "../../../lib/availability";
+import { calculateDepositAmount } from "../../../features/payments/schemas/deposit";
 import { createPublicBooking } from "../../../lib/supabase/public-booking-actions";
 import { createClient } from "../../../lib/supabase/client";
 import type { Database } from "../../../lib/supabase/database.types";
@@ -65,7 +66,8 @@ function formatPrice(price: number, currency: string) {
   return new Intl.NumberFormat("es-AR", {
     style: "currency",
     currency,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(price);
 }
 
@@ -106,6 +108,29 @@ export default function BookingExperience({
   const selectedProfessional = professionals.find(
     (item) => item.professional_id === professionalId,
   );
+  const depositAmount = service
+    ? calculateDepositAmount(
+        service.price,
+        service.deposit_type,
+        service.deposit_value,
+      )
+    : 0;
+  const [paymentNotice, setPaymentNotice] = useState("");
+
+  useEffect(() => {
+    const paymentResult = new URLSearchParams(window.location.search).get("payment");
+    if (paymentResult === "success") {
+      setPaymentNotice(
+        "Estamos verificando el pago. El turno se confirma cuando Mercado Pago acredite la seña.",
+      );
+    } else if (paymentResult === "pending") {
+      setPaymentNotice(
+        "El pago está pendiente. El turno se confirma cuando Mercado Pago acredite la seña.",
+      );
+    } else if (paymentResult === "failure") {
+      setPaymentNotice("El pago no se completó. Si necesitás ayuda, contactá con el negocio.");
+    }
+  }, []);
 
   const loadAvailability = useCallback(async (date: string) => {
     const range = makeQueryRange(date);
@@ -310,6 +335,10 @@ export default function BookingExperience({
         whatsapp,
         startsAt: matchingSlot.toISOString(),
       });
+      if (result.checkoutUrl) {
+        window.location.assign(result.checkoutUrl);
+        return;
+      }
       setBookingId(result.id);
       setSelectedTime(null);
       setCustomerName("");
@@ -397,6 +426,12 @@ export default function BookingExperience({
         </section>
       )}
 
+      {paymentNotice && (
+        <p className="booking-payment-return" role="status">
+          {paymentNotice}
+        </p>
+      )}
+
       {services.length === 0 || professionals.length === 0 ? (
         <p className="booking-storage-error" role="alert">Este negocio todavía no publicó servicios y profesionales disponibles.</p>
       ) : (
@@ -471,17 +506,31 @@ export default function BookingExperience({
             <div className="booking-summary-service"><span className="summary-service-icon">{theme === "barberia" ? "✂" : "✿"}</span><span><strong>{service?.name}</strong><small>{service?.duration_minutes} min · {selectedProfessional?.display_name}</small></span></div>
             <div className="booking-summary-row"><span>Día y hora</span><strong>{selectedTime ? `${dates.find((date) => date.key === selectedDate)?.label}, ${selectedTime}` : "Elegí un horario"}</strong></div>
             <div className="booking-summary-row"><span>Precio del servicio</span><strong>{service ? formatPrice(service.price, service.currency) : "—"}</strong></div>
-            <div className="booking-deposit-row"><span>Seña a coordinar <small>Confirmación provisoria por 15 minutos</small></span><strong>—</strong></div>
+            <div className="booking-deposit-row">
+              <span>
+                {depositAmount > 0 ? "Seña a pagar" : "Seña a coordinar"}
+                <small>
+                 {depositAmount > 0
+                   ? "Se confirma al acreditarse el pago"
+                   : "Confirmación provisoria por 15 minutos"}
+                </small>
+              </span>
+              <strong>
+                {depositAmount > 0 && service
+                 ? formatPrice(depositAmount, service.currency)
+                 : "—"}
+              </strong>
+            </div>
             {bookingId ? (
-              <div className="booking-payment-success" role="status"><span>✓</span><div><strong>¡Horario reservado provisoriamente!</strong><small>Reserva {bookingId.slice(0, 8)} · pendiente de pago.</small></div></div>
+              <div className="booking-payment-success" role="status"><span>✓</span><div><strong>¡Horario reservado provisoriamente!</strong><small>Reserva {bookingId.slice(0, 8)} · {depositAmount > 0 ? "pendiente de pago." : "seña a coordinar con el negocio."}</small></div></div>
             ) : (
               <form className="booking-customer-form" onSubmit={(event) => { event.preventDefault(); void submitBooking(); }}>
                 <label>Nombre<input required maxLength={120} value={customerName} onChange={(event) => setCustomerName(event.target.value)} autoComplete="name" /></label>
-                <label>Email (opcional)<input type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} autoComplete="email" /></label>
+                <label>Email {depositAmount > 0 ? "(obligatorio para el pago)" : "(opcional)"}<input required={depositAmount > 0} type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} autoComplete="email" /></label>
                 <label>WhatsApp<input required type="tel" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} autoComplete="tel" /></label>
                 {bookingError && <p className="booking-storage-error" role="alert">{bookingError}</p>}
                 <button className="booking-pay-button" type="submit" disabled={!selectedTime || submitting}>
-                  {submitting ? "Reservando…" : "Reservar turno"} <span aria-hidden="true">→</span>
+                  {submitting ? "Reservando…" : depositAmount > 0 ? "Reservar y pagar seña" : "Reservar turno"} <span aria-hidden="true">→</span>
                 </button>
               </form>
             )}

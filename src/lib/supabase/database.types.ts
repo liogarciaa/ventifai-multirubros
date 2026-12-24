@@ -65,6 +65,8 @@ export type Database = {
           duration_minutes: number;
           price: number;
           currency: string;
+          deposit_type: "none" | "fixed" | "percentage";
+          deposit_value: number;
           is_active: boolean;
           sort_order: number;
           created_at: string;
@@ -77,6 +79,8 @@ export type Database = {
           duration_minutes: number;
           price: number;
           currency?: string;
+          deposit_type?: "none" | "fixed" | "percentage";
+          deposit_value?: number;
           is_active?: boolean;
           sort_order?: number;
         };
@@ -171,7 +175,9 @@ export type Database = {
           provider: "mercado_pago";
           provider_payment_id: string | null;
           preference_id: string | null;
+          mp_order_id: string | null;
           external_reference: string;
+          idempotency_key: string | null;
           status: "created" | "pending" | "approved" | "rejected" | "cancelled" | "refunded" | "charged_back";
           amount: number;
           currency: string;
@@ -184,12 +190,86 @@ export type Database = {
           provider: "mercado_pago";
           provider_payment_id?: string | null;
           preference_id?: string | null;
+          mp_order_id?: string | null;
           external_reference: string;
+          idempotency_key?: string | null;
           status: Database["public"]["Tables"]["payments"]["Row"]["status"];
           amount: number;
           currency?: string;
         };
         Update: Partial<Database["public"]["Tables"]["payments"]["Insert"]>;
+        Relationships: [];
+      };
+      mercado_pago_connections: {
+        Row: {
+          tenant_id: string;
+          mp_user_id: string;
+          access_token_encrypted: string;
+          refresh_token_encrypted: string;
+          mp_token_expires_at: string;
+          connected_at: string;
+        };
+        Insert: {
+          tenant_id: string;
+          mp_user_id: string;
+          access_token_encrypted: string;
+          refresh_token_encrypted: string;
+          mp_token_expires_at: string;
+          connected_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["mercado_pago_connections"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      mercado_pago_oauth_states: {
+        Row: {
+          state_hash: string;
+          tenant_id: string;
+          user_id: string;
+          expires_at: string;
+          consumed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          state_hash: string;
+          tenant_id: string;
+          user_id: string;
+          expires_at: string;
+          consumed_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["mercado_pago_oauth_states"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      mercado_pago_webhook_events: {
+        Row: {
+          event_key: string;
+          mp_order_id: string;
+          topic: string;
+          action: string | null;
+          status: "pending" | "processed" | "needs_review";
+          attempts: number;
+          last_error: string | null;
+          received_at: string;
+          processed_at: string | null;
+        };
+        Insert: {
+          event_key: string;
+          mp_order_id: string;
+          topic: string;
+          action?: string | null;
+          status?: "pending" | "processed" | "needs_review";
+          attempts?: number;
+          last_error?: string | null;
+          received_at?: string;
+          processed_at?: string | null;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["mercado_pago_webhook_events"]["Insert"]
+        >;
         Relationships: [];
       };
       blocked_times: {
@@ -240,6 +320,8 @@ export type Database = {
           duration_minutes: number;
           price: number;
           currency: string;
+          deposit_type: "none" | "fixed" | "percentage";
+          deposit_value: number;
         }[];
       };
       public_booking_professionals: {
@@ -309,6 +391,18 @@ export type Database = {
           p_hours: Json;
         };
         Returns: undefined;
+      };
+      apply_mercado_pago_order_update: {
+        Args: {
+          p_tenant_id: string;
+          p_appointment_id: string;
+          p_mp_order_id: string;
+          p_provider_payment_id: string | null;
+          p_payment_status: "pending" | "approved" | "rejected" | "cancelled" | "refunded" | "charged_back";
+          p_total_paid_amount: number;
+          p_currency: string;
+        };
+        Returns: boolean;
       };
     };
     Enums: Record<string, never>;

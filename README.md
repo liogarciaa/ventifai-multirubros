@@ -79,9 +79,19 @@ Crear `.env.local` en la raíz:
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://TU-PROYECTO.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=TU_CLAVE_ANON
+SUPABASE_SERVICE_ROLE_KEY=TU_CLAVE_SERVICE_ROLE
+APP_URL=http://localhost:3000
+MP_CLIENT_ID=TU_CLIENT_ID
+MP_CLIENT_SECRET=TU_CLIENT_SECRET
+MP_REDIRECT_URI=http://localhost:3000/api/mp/callback
+MP_TOKEN_ENCRYPTION_KEY=CLAVE_BASE64_DE_32_BYTES
+MP_OAUTH_STATE_SECRET=SECRETO_ALEATORIO
+MP_WEBHOOK_SECRET=SECRETO_DE_FIRMA_DE_MERCADO_PAGO
 ```
 
-Usar únicamente la clave pública `anon`/publishable. **Nunca** agregar la clave `service_role` al frontend ni subir secretos al repositorio.
+La clave `service_role` y los secretos de Mercado Pago son solo para el servidor: no usar el prefijo `NEXT_PUBLIC_` ni subirlos al repositorio. `MP_TOKEN_ENCRYPTION_KEY` debe representar 32 bytes aleatorios codificados en Base64. `MP_OAUTH_STATE_SECRET` debe ser otro secreto independiente de al menos 32 bytes. Obtener `MP_WEBHOOK_SECRET` en la configuración de Webhooks de la aplicación de Mercado Pago.
+
+`MP_ACCESS_TOKEN` ya no se usa en producción para cobrar señas. Para pruebas locales, el fallback opcional requiere `MP_ALLOW_PLATFORM_TEST_FALLBACK=true` y un token `TEST-`; no habilitarlo en Netlify. Las señas productivas requieren que el dueño conecte su cuenta OAuth.
 
 ### 3. Preparar Supabase
 
@@ -94,6 +104,11 @@ En el SQL Editor del proyecto, ejecutar los scripts en este orden:
 5. `supabase/fix-public-booking-rpc.sql`
 6. `supabase/realtime-availability.sql`
 7. `supabase/tenant-photos.sql`
+8. `supabase/professional-working-hours-admin.sql`
+9. `supabase/appointment-statuses.sql`
+10. `supabase/mercado-pago.sql`
+
+En Mercado Pago, registrar `MP_REDIRECT_URI` como URL de retorno OAuth y configurar el webhook `APP_URL/api/webhooks/mercadopago` para eventos de órdenes (`orders`). En Netlify, configurar las mismas variables privadas para el contexto de producción, usar el dominio HTTPS de producción en `APP_URL` y dejar deshabilitado el fallback de prueba.
 
 En una base ya configurada, ejecutar `supabase/professional-slot-duration.sql` para agregar el intervalo y la jornada predeterminada sin modificar reservas existentes.
 
@@ -117,7 +132,7 @@ npm run start
 ## Alcance actual
 
 - La jornada inicial se carga por profesional como **09:00–13:00 y 14:00–18:00** todos los días; todavía no hay una pantalla para personalizar esos días y rangos. Se exige reservar con al menos 30 minutos de anticipación.
-- Las reservas web se guardan como pendientes de pago por 15 minutos. El esquema contempla pagos de Mercado Pago y el balance puede leer pagos aprobados, pero el checkout y el webhook de Mercado Pago todavía no están integrados.
+- Las reservas web se guardan como pendientes por 15 minutos. Cada servicio puede cobrar una seña fija o porcentual; con seña cero, queda a coordinar. Los pagos por Mercado Pago usan OAuth por negocio y el webhook confirma el turno solo después de consultar la orden real.
 - El onboarding presenta opciones de horarios y estilo visual; en esta versión, esos valores son parte de la experiencia de configuración y no se guardan como preferencias del negocio.
 
 ## Más proyectos

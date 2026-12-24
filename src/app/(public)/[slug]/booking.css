@@ -119,6 +119,7 @@
 .booking-time.selected { border-color: var(--booking-deep); color: #fff; background: var(--booking-deep); }
 .booking-time:disabled { color: #c7c2bc; background: #f7f6f4; cursor: not-allowed; text-decoration: line-through; }
 .booking-storage-error { margin: 9px 0 0; color: #9a4f3c; font-size: 10px; line-height: 1.45; }
+.booking-payment-return { width: min(1160px, 92vw); margin: 12px auto; padding: 11px 14px; border: 1px solid #d7e5f5; border-radius: 8px; color: #31527d; background: #f1f6fc; font-size: 10px; line-height: 1.5; }
 .booking-lock-notice { display: flex; align-items: center; gap: 9px; margin-top: 12px; padding: 10px; border: 1px solid color-mix(in srgb, var(--booking-accent), white 72%); border-radius: 8px; color: var(--booking-ink); background: var(--booking-tint); }
 .booking-lock-icon { color: var(--booking-accent); font-size: 17px; }
 .booking-lock-notice > span:nth-child(2) { flex: 1; }
