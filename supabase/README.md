@@ -27,6 +27,12 @@ availability invalidations after appointment or blocked-time changes. The
 broadcast contains no appointment or customer data. Public booking pages use it
 to refresh immediately and retain a 15-second polling fallback.
 
+After `realtime-availability.sql`, run
+[`professional-working-hours-admin.sql`](./professional-working-hours-admin.sql).
+It grants tenant-scoped working-hours access to owners/admins and adds an atomic
+save RPC that broadcasts schedule changes. The script does not read or modify
+appointments.
+
 Run `tenant-photos.sql` after the other schema and security scripts to create the
 public tenant photo bucket, its row-level policies, the five-photo limit, and
 the public gallery RPC.
@@ -35,5 +41,6 @@ For invitation-only access, keep email/password sign-in enabled and disable
 public sign-ups in the Supabase Auth settings. Create users through the
 Supabase invitation flow; the app intentionally has no public sign-up form.
 
-The weekly working-hours table is currently seeded with defaults; the admin
-panel does not yet include controls for customizing the hours or days.
+The weekly working-hours table is seeded with defaults; the admin panel allows
+owners/admins to customize multiple ranges per weekday after running the
+working-hours admin script above.

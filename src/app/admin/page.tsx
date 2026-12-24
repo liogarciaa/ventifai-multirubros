@@ -4,12 +4,11 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { getAvailableSlots } from "../../lib/availability";
+import { getProfessionalHoursForDate } from "../../lib/appointment-schedule";
 import { validateBookingCreation } from "../../lib/booking-rules";
-import { APPOINTMENT_SLOT_TIMES } from "../../lib/appointment-schedule";
 import { createClient } from "../../lib/supabase/client";
 import type { Database } from "../../lib/supabase/database.types";
-import TenantGalleryManager from "./tenant-gallery-manager";
-import "./admin.css";
+import AdminAccountMenu from "./account-menu";
 
 type Tenant = Database["public"]["Tables"]["tenants"]["Row"];
 type Service = Database["public"]["Tables"]["services"]["Row"];
@@ -17,6 +16,8 @@ type Professional = Database["public"]["Tables"]["professionals"]["Row"];
 type Appointment = Database["public"]["Tables"]["appointments"]["Row"];
 type Payment = Database["public"]["Tables"]["payments"]["Row"];
 type BlockedTime = Database["public"]["Tables"]["blocked_times"]["Row"];
+type ProfessionalHours =
+  Database["public"]["Functions"]["public_booking_professional_hours"]["Returns"];
 type AgendaStatus = "confirmed" | "pending" | "cancelled" | "conflict";
 type BalancePeriod = "today" | "week" | "month";
 type BalanceBreakdownItem = {
@@ -32,16 +33,6 @@ const STATUS_LABELS: Record<AgendaStatus, string> = {
   cancelled: "Cancelado",
   conflict: "Requiere revisión",
 };
-
-function slugify(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-}
 
 function getDateChoices(timeZone: string) {
   const todayParts = new Intl.DateTimeFormat("en-US", {
@@ -191,6 +182,7 @@ export default function AdminAgendaPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [blockedTimes, setBlockedTimes] = useState<BlockedTime[]>([]);
+  const [professionalHours, setProfessionalHours] = useState<ProfessionalHours>([]);
   const [activeTab, setActiveTab] = useState<"agenda" | "balance">("agenda");
   const [balancePeriod, setBalancePeriod] = useState<BalancePeriod>("today");
   const [notice, setNotice] = useState("");
@@ -205,17 +197,6 @@ export default function AdminAgendaPage() {
   const [manualProfessionalId, setManualProfessionalId] = useState("");
   const [manualDate, setManualDate] = useState("");
   const [manualTime, setManualTime] = useState("");
-  const [serviceName, setServiceName] = useState("");
-  const [serviceDuration, setServiceDuration] = useState("30");
-  const [servicePrice, setServicePrice] = useState("");
-  const [newProfessionalName, setNewProfessionalName] = useState("");
-  const [newProfessionalSlotDuration, setNewProfessionalSlotDuration] = useState("30");
-  const [blockProfessionalId, setBlockProfessionalId] = useState("");
-  const [blockDate, setBlockDate] = useState("");
-  const [blockStart, setBlockStart] = useState("09:00");
-  const [blockEnd, setBlockEnd] = useState("10:00");
-  const [blockDescription, setBlockDescription] = useState("");
-
   const loadWorkspace = useCallback(async (userId: string) => {
     setWorkspaceLoading(true);
     setError("");
@@ -238,15 +219,30 @@ export default function AdminAgendaPage() {
       setAppointments([]);
       setPayments([]);
       setBlockedTimes([]);
+      setProfessionalHours([]);
       setWorkspaceLoading(false);
       router.replace("/admin/onboarding");
       return;
     }
-    const [tenantResult, servicesResult, professionalsResult, appointmentsResult, paymentsResult, blocksResult] =
+    const [
+      tenantResult,
+      servicesResult,
+      professionalsResult,
+      hoursResult,
+      appointmentsResult,
+      paymentsResult,
+      blocksResult,
+    ] =
       await Promise.all([
         supabase.from("tenants").select("*").eq("id", membership.tenant_id).maybeSingle(),
         supabase.from("services").select("*").eq("tenant_id", membership.tenant_id).order("sort_order"),
         supabase.from("professionals").select("*").eq("tenant_id", membership.tenant_id).order("sort_order"),
+        supabase
+          .from("professional_working_hours")
+          .select("*")
+          .eq("tenant_id", membership.tenant_id)
+          .order("weekday")
+          .order("start_time"),
         supabase.from("appointments").select("*").eq("tenant_id", membership.tenant_id).order("starts_at"),
         supabase.from("payments").select("*").eq("tenant_id", membership.tenant_id),
         supabase.from("blocked_times").select("*").eq("tenant_id", membership.tenant_id).order("starts_at"),
@@ -263,11 +259,18 @@ export default function AdminAgendaPage() {
       setAppointments([]);
       setPayments([]);
       setBlockedTimes([]);
+      setProfessionalHours([]);
       setWorkspaceLoading(false);
       router.replace("/admin/onboarding");
       return;
     }
-    const failed = [servicesResult, professionalsResult, appointmentsResult, paymentsResult, blocksResult]
+    const failed = [
+      servicesResult,
+      professionalsResult,
+      appointmentsResult,
+      paymentsResult,
+      blocksResult,
+    ]
       .find((result) => result.error);
     if (failed?.error) {
       setError(failed.error.message);
@@ -277,24 +280,39 @@ export default function AdminAgendaPage() {
       const loadedProfessionals = professionalsResult.data ?? [];
       setServices(loadedServices);
       setProfessionals(loadedProfessionals);
+      setProfessionalHours((hoursResult.data ?? []).map((hour) => ({
+        professional_id: hour.professional_id,
+        weekday: hour.weekday,
+        desde: hour.start_time.slice(0, 5),
+        hasta: hour.end_time.slice(0, 5),
+      })));
       setAppointments(appointmentsResult.data ?? []);
       setPayments(paymentsResult.data ?? []);
       setBlockedTimes(blocksResult.data ?? []);
       const dates = getDateChoices(tenantResult.data.timezone);
       setSelectedDate((current) => current || dates[0].key);
       setManualDate((current) => current || dates[0].key);
-      setBlockDate((current) => current || dates[0].key);
       setManualServiceId((current) => current || loadedServices[0]?.id || "");
       setManualProfessionalId((current) => current || loadedProfessionals[0]?.id || "");
+      if (hoursResult.error) {
+        setError(
+          `No se pudieron cargar los horarios de atención. Aplicá supabase/professional-working-hours-admin.sql en Supabase. ${hoursResult.error.message}`,
+        );
+      }
     }
     setWorkspaceLoading(false);
   }, [router, supabase]);
 
   const refreshWorkspaceData = useCallback(async (tenantId: string) => {
-    const [appointmentsResult, paymentsResult, blocksResult] = await Promise.all([
+    const [appointmentsResult, paymentsResult, blocksResult, hoursResult] = await Promise.all([
       supabase.from("appointments").select("*").eq("tenant_id", tenantId).order("starts_at"),
       supabase.from("payments").select("*").eq("tenant_id", tenantId),
       supabase.from("blocked_times").select("*").eq("tenant_id", tenantId).order("starts_at"),
+      supabase.from("professional_working_hours")
+        .select("*")
+        .eq("tenant_id", tenantId)
+        .order("weekday")
+        .order("start_time"),
     ]);
     const errors: string[] = [];
     if (appointmentsResult.error) errors.push(appointmentsResult.error.message);
@@ -303,6 +321,19 @@ export default function AdminAgendaPage() {
     else setPayments(paymentsResult.data ?? []);
     if (blocksResult.error) errors.push(blocksResult.error.message);
     else setBlockedTimes(blocksResult.data ?? []);
+    if (hoursResult.error) {
+      errors.push(
+        `No se pudieron cargar los horarios de atención. Aplicá supabase/professional-working-hours-admin.sql en Supabase. ${hoursResult.error.message}`,
+      );
+    }
+    else {
+      setProfessionalHours((hoursResult.data ?? []).map((hour) => ({
+        professional_id: hour.professional_id,
+        weekday: hour.weekday,
+        desde: hour.start_time.slice(0, 5),
+        hasta: hour.end_time.slice(0, 5),
+      })));
+    }
     if (errors.length > 0) setError(errors.join(" · "));
   }, [supabase]);
 
@@ -326,6 +357,7 @@ export default function AdminAgendaPage() {
         setAppointments([]);
         setPayments([]);
         setBlockedTimes([]);
+        setProfessionalHours([]);
         setWorkspaceLoading(false);
       }
     });
@@ -385,6 +417,12 @@ export default function AdminAgendaPage() {
           );
         }
       });
+    const availabilityChannel = supabase
+      .channel(`booking-availability:${tenant.slug}`, {
+        config: { private: false },
+      })
+      .on("broadcast", { event: "availability_changed" }, () => void refresh())
+      .subscribe();
     void refresh();
     const intervalId = window.setInterval(refreshWhenVisible, 15_000);
     document.addEventListener("visibilitychange", refreshWhenVisible);
@@ -398,8 +436,9 @@ export default function AdminAgendaPage() {
       window.removeEventListener("focus", refreshOnPageShow);
       window.removeEventListener("pageshow", refreshOnPageShow);
       void supabase.removeChannel(channel);
+      void supabase.removeChannel(availabilityChannel);
     };
-  }, [refreshWorkspaceData, session?.user.id, supabase, tenant?.id]);
+  }, [refreshWorkspaceData, session?.user.id, supabase, tenant?.id, tenant?.slug]);
 
   const dates = useMemo(
     () => getDateChoices(tenant?.timezone ?? "America/Argentina/Buenos_Aires"),
@@ -495,11 +534,13 @@ export default function AdminAgendaPage() {
   }, [appointments, balancePeriod, payments, professionals, services, tenant?.timezone]);
   const manualService = services.find((service) => service.id === manualServiceId && service.is_active);
   const currentManualSlots = useMemo(() => {
-    if (!tenant || !manualService || !manualProfessionalId) return [];
+    const professional = professionals.find((item) => item.id === manualProfessionalId);
+    if (!tenant || !manualService || !professional) return [];
     const matches = getAvailableSlots({
       date: manualDate,
-      ranges: [{ desde: "09:00", hasta: "18:00" }],
+      ranges: getProfessionalHoursForDate(professionalHours, manualProfessionalId, manualDate),
       durationMinutes: manualService.duration_minutes,
+      slotIntervalMinutes: professional.slot_duration_minutes,
       appointments: appointments
         .filter((appointment) => appointment.professional_id === manualProfessionalId)
         .map((appointment) => ({
@@ -519,9 +560,8 @@ export default function AdminAgendaPage() {
       tenantId: tenant.id,
       professionalId: manualProfessionalId,
     });
-    const set = new Set(matches.map((slot) => timeLabel(slot.toISOString(), tenant.timezone)));
-    return APPOINTMENT_SLOT_TIMES.filter((time) => set.has(time));
-  }, [appointments, blockedTimes, manualDate, manualProfessionalId, manualService, tenant]);
+    return matches.map((slot) => timeLabel(slot.toISOString(), tenant.timezone));
+  }, [appointments, blockedTimes, manualDate, manualProfessionalId, manualService, professionalHours, professionals, tenant]);
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -549,10 +589,15 @@ export default function AdminAgendaPage() {
     if (!tenant || !manualService || !manualTime) return;
     setError("");
     const professional = professionals.find((item) => item.id === manualProfessionalId);
+    if (!professional) {
+      setError("Elegí un profesional activo.");
+      return;
+    }
     const matchingSlot = getAvailableSlots({
       date: manualDate,
-      ranges: [{ desde: "09:00", hasta: "18:00" }],
+      ranges: getProfessionalHoursForDate(professionalHours, manualProfessionalId, manualDate),
       durationMinutes: manualService.duration_minutes,
+      slotIntervalMinutes: professional.slot_duration_minutes,
       appointments: appointments
         .filter((appointment) => appointment.professional_id === manualProfessionalId)
         .map((appointment) => ({
@@ -585,7 +630,7 @@ export default function AdminAgendaPage() {
       const { error: insertError } = await supabase.from("appointments").insert({
         tenant_id: tenant.id,
         service_id: manualService.id,
-        professional_id: professional?.id ?? "",
+        professional_id: professional.id,
         customer_name: manualName.trim(),
         cliente_whatsapp: manualPhone.trim() || null,
         origen: "manual",
@@ -606,155 +651,9 @@ export default function AdminAgendaPage() {
     }
   }
 
-  async function addService(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenant) return;
-    const { error: insertError } = await supabase.from("services").insert({
-      tenant_id: tenant.id,
-      name: serviceName.trim(),
-      duration_minutes: Number(serviceDuration),
-      price: Number(servicePrice),
-      currency: "ARS",
-      sort_order: services.length,
-    });
-    if (insertError) setError(insertError.message);
-    else {
-      setServiceName("");
-      setServiceDuration("30");
-      setServicePrice("");
-      setNotice("Servicio agregado.");
-      if (session) await loadWorkspace(session.user.id);
-    }
-  }
-
-  async function saveService(event: FormEvent<HTMLFormElement>, service: Service) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const { error: updateError } = await supabase.from("services").update({
-      name: String(values.get("name")).trim(),
-      duration_minutes: Number(values.get("duration")),
-      price: Number(values.get("price")),
-    }).eq("id", service.id);
-    if (updateError) setError(updateError.message);
-    else if (session) await loadWorkspace(session.user.id);
-  }
-
-  async function toggleService(service: Service) {
-    const { error: updateError } = await supabase.from("services")
-      .update({ is_active: !service.is_active }).eq("id", service.id);
-    if (updateError) setError(updateError.message);
-    else if (session) await loadWorkspace(session.user.id);
-  }
-
-  async function addProfessional(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenant) return;
-    const values = new FormData(event.currentTarget);
-    const displayName = String(values.get("name")).trim();
-    const slotDurationMinutes = Number(values.get("slot_duration_minutes"));
-    if (
-      !displayName ||
-      !Number.isInteger(slotDurationMinutes) ||
-      slotDurationMinutes < 10 ||
-      slotDurationMinutes > 180
-    ) {
-      setError("Ingresá una duración de turno entera entre 10 y 180 minutos.");
-      return;
-    }
-    const { error: insertError } = await supabase.from("professionals").insert({
-      tenant_id: tenant.id,
-      display_name: displayName,
-      slot_duration_minutes: slotDurationMinutes,
-      sort_order: professionals.length,
-    });
-    if (insertError) setError(insertError.message);
-    else {
-      setNewProfessionalName("");
-      setNewProfessionalSlotDuration("30");
-      setNotice("Profesional agregado.");
-      if (session) await loadWorkspace(session.user.id);
-    }
-  }
-
-  async function saveProfessional(event: FormEvent<HTMLFormElement>, professional: Professional) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const slotDurationMinutes = Number(values.get("slot_duration_minutes"));
-    if (
-      !Number.isInteger(slotDurationMinutes) ||
-      slotDurationMinutes < 10 ||
-      slotDurationMinutes > 180
-    ) {
-      setError("Ingresá una duración de turno entera entre 10 y 180 minutos.");
-      return;
-    }
-    const { error: updateError } = await supabase.from("professionals").update({
-      display_name: String(values.get("name")).trim(),
-      slot_duration_minutes: slotDurationMinutes,
-    }).eq("id", professional.id);
-    if (updateError) setError(updateError.message);
-    else if (session) await loadWorkspace(session.user.id);
-  }
-
-  async function toggleProfessional(professional: Professional) {
-    const { error: updateError } = await supabase.from("professionals")
-      .update({ is_active: !professional.is_active }).eq("id", professional.id);
-    if (updateError) setError(updateError.message);
-    else if (session) await loadWorkspace(session.user.id);
-  }
-
-  async function createBlockedTime(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenant) return;
-    try {
-      const start = localInstant(blockDate, blockStart, tenant.timezone);
-      const end = localInstant(blockDate, blockEnd, tenant.timezone);
-      if (end <= start) throw new Error("El horario de fin debe ser posterior al de inicio.");
-      const { error: insertError } = await supabase.from("blocked_times").insert({
-        tenant_id: tenant.id,
-        professional_id: blockProfessionalId || null,
-        starts_at: start.toISOString(),
-        ends_at: end.toISOString(),
-        kind: "bloqueo_manual",
-        description: blockDescription.trim() || null,
-      });
-      if (insertError) throw new Error(insertError.message);
-      setBlockDescription("");
-      setNotice("Bloqueo agregado.");
-      if (session) await loadWorkspace(session.user.id);
-    } catch (caught) {
-      setError(errorMessage(caught, "No se pudo crear el bloqueo."));
-    }
-  }
-
-  async function deleteBlockedTime(block: BlockedTime) {
-    const { error: deleteError } = await supabase.from("blocked_times").delete().eq("id", block.id);
-    if (deleteError) setError(deleteError.message);
-    else if (session) await loadWorkspace(session.user.id);
-  }
-
   async function signOut() {
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) setError(signOutError.message);
-  }
-
-  async function updateTenant(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!tenant) return;
-    const values = new FormData(event.currentTarget);
-    const name = String(values.get("name")).trim();
-    const slug = slugify(String(values.get("slug")));
-    const { data, error: updateError } = await supabase
-      .from("tenants")
-      .update({ name, slug })
-      .eq("id", tenant.id)
-      .select("*")
-      .single();
-    if (updateError) setError(updateError.message);
-    else {
-      setTenant(data);
-      setNotice("Datos del negocio actualizados.");
-    }
   }
 
   if (authLoading || workspaceLoading) {
@@ -804,13 +703,13 @@ export default function AdminAgendaPage() {
           <a className="agenda-brand" href="/admin" aria-label="Ventifai, agenda">
             <span className="agenda-brand-mark"><i /><i /><i /></span><span>ventifai</span><span className="agenda-brand-divider" /><span className="agenda-brand-section">{activeTab === "agenda" ? "Agenda" : "Balance"}</span>
           </a>
-          <div className="agenda-header-right"><span className="agenda-live"><i /> {tenant.name}</span><button className="agenda-profile" type="button" onClick={() => void signOut()} aria-label="Cerrar sesión">{session.user.email?.charAt(0).toUpperCase()}</button></div>
+          <div className="agenda-header-right"><span className="agenda-live"><i /> {tenant.name}</span><AdminAccountMenu email={session.user.email ?? ""} onSignOut={() => void signOut()} /></div>
         </div>
       </header>
 
       <div className="agenda-main">
         <section className="agenda-welcome">
-          <div><div className="agenda-eyebrow"><span>{tenant.name.toLocaleUpperCase("es-AR")}</span><i /> PANEL DEL NEGOCIO</div><h1>{activeTab === "agenda" ? "Tu agenda, en orden." : "Tus números, claros."}</h1><p>{activeTab === "agenda" ? "Gestioná las reservas, servicios y profesionales de tu negocio." : "Consultá la facturación de tus turnos confirmados y completados."}</p></div>
+          <div><div className="agenda-eyebrow"><span>{tenant.name.toLocaleUpperCase("es-AR")}</span><i /> PANEL DEL NEGOCIO</div><h1>{activeTab === "agenda" ? "Tu agenda, en orden." : "Tus números, claros."}</h1><p>{activeTab === "agenda" ? "Consultá y gestioná las reservas de tu negocio." : "Consultá la facturación de tus turnos confirmados y completados."}</p></div>
           {activeTab === "agenda" && <div className="agenda-welcome-actions"><button className="agenda-add-button" type="button" onClick={() => setManualOpen(true)}><span>＋</span> Turno manual</button></div>}
         </section>
 
@@ -853,16 +752,6 @@ export default function AdminAgendaPage() {
             {dateAppointments.length === 0 && <div className="agenda-empty"><span>▦</span><strong>No hay turnos para este día</strong><small>Cuando alguien reserve, vas a verlo en esta agenda.</small></div>}
           </section>
 
-          <section className="business-management">
-            <h2>Tu negocio</h2>
-            <div className="management-grid">
-            <section className="management-card"><h3>Datos públicos</h3><form className="tenant-settings" onSubmit={(event) => void updateTenant(event)}><label>Nombre<input name="name" required maxLength={120} defaultValue={tenant.name} /></label><label>Enlace público<input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" defaultValue={tenant.slug} /></label><button type="submit">Guardar negocio</button><a href={`/${tenant.slug}`} target="_blank" rel="noreferrer">Ver página pública ↗</a></form></section>
-            <TenantGalleryManager key={tenant.id} tenantId={tenant.id} />
-            <section className="management-card"><h3>Servicios</h3>{services.map((service) => <form className="management-row" key={service.id} onSubmit={(event) => void saveService(event, service)}><input name="name" aria-label="Nombre del servicio" required defaultValue={service.name} /><input name="duration" aria-label="Duración en minutos" type="number" min="5" required defaultValue={service.duration_minutes} /><input name="price" aria-label="Precio" type="number" min="0" required defaultValue={service.price} /><button type="submit">Guardar</button><button type="button" onClick={() => void toggleService(service)}>{service.is_active ? "Pausar" : "Activar"}</button></form>)}<form className="management-add" onSubmit={(event) => void addService(event)}><input required aria-label="Nuevo servicio" placeholder="Servicio" value={serviceName} onChange={(event) => setServiceName(event.target.value)} /><input required type="number" min="5" aria-label="Duración" value={serviceDuration} onChange={(event) => setServiceDuration(event.target.value)} /><input required type="number" min="0" aria-label="Precio" placeholder="$" value={servicePrice} onChange={(event) => setServicePrice(event.target.value)} /><button type="submit">＋ Agregar</button></form></section>
-            <section className="management-card"><h3>Profesionales</h3>{professionals.map((professional) => <form className="management-row" key={professional.id} onSubmit={(event) => void saveProfessional(event, professional)}><input name="name" aria-label="Nombre del profesional" required defaultValue={professional.display_name} /><label className="professional-slot-duration"><span>Duración (min)</span><input name="slot_duration_minutes" aria-label="Duración promedio del turno en minutos" type="number" min="10" max="180" step="1" required defaultValue={professional.slot_duration_minutes} /></label><span>{professional.is_active ? "Activo" : "Inactivo"}</span><button type="submit">Guardar</button><button type="button" onClick={() => void toggleProfessional(professional)}>{professional.is_active ? "Pausar" : "Activar"}</button></form>)}<small className="professional-duration-help">La grilla de horarios del cliente se arma automáticamente con este intervalo.</small><form className="management-add" onSubmit={(event) => void addProfessional(event)}><input required aria-label="Nuevo profesional" name="name" placeholder="Nombre" value={newProfessionalName} onChange={(event) => setNewProfessionalName(event.target.value)} /><label className="professional-slot-duration"><span>Duración promedio del turno (minutos)</span><input name="slot_duration_minutes" aria-label="Duración promedio del turno en minutos" type="number" min="10" max="180" step="1" required value={newProfessionalSlotDuration} onChange={(event) => setNewProfessionalSlotDuration(event.target.value)} /></label><button type="submit">＋ Agregar</button></form></section>
-            <section className="management-card"><h3>Bloquear horarios</h3><form className="management-add block-form" onSubmit={(event) => void createBlockedTime(event)}><select aria-label="Profesional" value={blockProfessionalId} onChange={(event) => setBlockProfessionalId(event.target.value)}><option value="">Todo el negocio</option>{professionals.filter((item) => item.is_active).map((person) => <option key={person.id} value={person.id}>{person.display_name}</option>)}</select><input required type="date" aria-label="Fecha" value={blockDate} onChange={(event) => setBlockDate(event.target.value)} /><input required type="time" aria-label="Desde" value={blockStart} onChange={(event) => setBlockStart(event.target.value)} /><input required type="time" aria-label="Hasta" value={blockEnd} onChange={(event) => setBlockEnd(event.target.value)} /><input aria-label="Descripción" placeholder="Motivo (opcional)" value={blockDescription} onChange={(event) => setBlockDescription(event.target.value)} /><button type="submit">Agregar bloqueo</button></form>{blockedTimes.map((block) => <div className="management-row" key={block.id}><span>{new Date(block.starts_at).toLocaleDateString("es-AR", { timeZone: tenant.timezone })} · {timeLabel(block.starts_at, tenant.timezone)}–{timeLabel(block.ends_at, tenant.timezone)}{block.description ? ` · ${block.description}` : ""}</span><button type="button" onClick={() => void deleteBlockedTime(block)}>Eliminar</button></div>)}</section>
-            </div>
-          </section>
         </section>
 
         <section className="balance-panel admin-tab-panel" id="admin-balance-panel" role="tabpanel" aria-labelledby="admin-balance-tab" hidden={activeTab !== "balance"}>

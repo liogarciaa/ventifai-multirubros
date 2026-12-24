@@ -73,7 +73,7 @@ export default function BookingExperience({
   tenant,
   services,
   professionals,
-  professionalHours,
+  professionalHours: initialProfessionalHours,
   galleryUrls,
 }: {
   tenant: Tenant;
@@ -89,6 +89,7 @@ export default function BookingExperience({
   const dates = useMemo(() => getDateChoices(tenant.timezone), [tenant.timezone]);
   const [serviceId, setServiceId] = useState(services[0]?.service_id ?? "");
   const [professionalId, setProfessionalId] = useState(professionals[0]?.professional_id ?? "");
+  const [professionalHours, setProfessionalHours] = useState(initialProfessionalHours);
   const [selectedDate, setSelectedDate] = useState(dates[0].key);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [appointments, setAppointments] = useState<BusyAppointment[]>([]);
@@ -108,7 +109,7 @@ export default function BookingExperience({
 
   const loadAvailability = useCallback(async (date: string) => {
     const range = makeQueryRange(date);
-    const [appointmentsResult, blocksResult] = await Promise.all([
+    const [appointmentsResult, blocksResult, hoursResult] = await Promise.all([
       supabase.rpc("public_booking_appointments", {
         p_tenant_slug: params.slug,
         p_range_start: range.start,
@@ -119,13 +120,18 @@ export default function BookingExperience({
         p_range_start: range.start,
         p_range_end: range.end,
       }),
+      supabase.rpc("public_booking_professional_hours", {
+        p_tenant_slug: params.slug,
+      }),
     ]);
 
     if (appointmentsResult.error) throw new Error(appointmentsResult.error.message);
     if (blocksResult.error) throw new Error(blocksResult.error.message);
+    if (hoursResult.error) throw new Error(hoursResult.error.message);
     return {
       appointments: appointmentsResult.data,
       blockedTimes: blocksResult.data,
+      professionalHours: hoursResult.data,
     };
   }, [params.slug, supabase]);
 
@@ -150,6 +156,7 @@ export default function BookingExperience({
 
           setAppointments(availability.appointments);
           setBlockedTimes(availability.blockedTimes);
+          setProfessionalHours(availability.professionalHours);
           setLoadingError("");
         } while (active && refreshAgain);
       } catch (error) {

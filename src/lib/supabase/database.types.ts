@@ -1,3 +1,11 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
 export type Database = {
   public: {
     Tables: {
@@ -291,6 +299,14 @@ export type Database = {
           p_starts_at: string;
         };
         Returns: string;
+      };
+      save_professional_working_hours: {
+        Args: {
+          p_tenant_id: string;
+          p_professional_id: string;
+          p_hours: Json;
+        };
+        Returns: undefined;
       };
     };
     Enums: Record<string, never>;

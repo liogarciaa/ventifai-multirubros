@@ -9,7 +9,7 @@
 .agenda-page button { font: inherit; cursor: pointer; }
 .agenda-page button:focus-visible, .agenda-page a:focus-visible { outline: 3px solid #8a7df4; outline-offset: 2px; }
 
-.agenda-header { height: 66px; color: #fff; background: #17243e; }
+.agenda-header { position: relative; z-index: 30; height: 66px; color: #fff; background: #17243e; }
 .agenda-header-inner { width: min(1160px, 92vw); height: 100%; display: flex; align-items: center; justify-content: space-between; margin: 0 auto; }
 .agenda-brand { display: inline-flex; align-items: center; gap: 9px; color: #fff; text-decoration: none; font-size: 17px; font-weight: 750; letter-spacing: -.6px; }
 .agenda-brand-mark { width: 25px; height: 25px; display: flex; align-items: end; gap: 3px; padding: 4px; border-radius: 8px; background: #7062df; transform: rotate(-4deg); }
@@ -23,6 +23,12 @@
 .agenda-live { display: flex; align-items: center; gap: 6px; color: #c7d5d0; font-size: 10px; }
 .agenda-live i { width: 6px; height: 6px; border-radius: 50%; background: #53c49c; box-shadow: 0 0 0 3px #53c49c20; }
 .agenda-profile { width: 32px; height: 32px; border: 1px solid #a79cf8; border-radius: 50%; color: #e4e1ff; background: #5148a5; font-size: 12px; font-weight: 650; }
+.agenda-profile-wrapper { position: relative; z-index: 1; flex: 0 0 auto; }
+.agenda-profile-menu { position: absolute; top: calc(100% + 9px); right: 0; z-index: 40; width: min(210px, calc(100vw - 32px)); display: grid; gap: 3px; overflow: hidden; padding: 6px; border: 1px solid #e3e6ee; border-radius: 10px; background: #fff; box-shadow: 0 12px 30px #10182b38; }
+.agenda-profile-menu a, .agenda-profile-menu button { width: 100%; min-height: 42px; display: flex; align-items: center; padding: 0 11px; border: 0; border-radius: 6px; color: #38445c; background: transparent; text-align: left; text-decoration: none; font-size: 11px; }
+.agenda-profile-menu a:hover, .agenda-profile-menu button:hover { color: #5549c4; background: #f3f2ff; }
+.agenda-profile-menu button { color: #9a5260; }
+.agenda-profile-menu button:hover { color: #913d50; background: #fff3f5; }
 
 .agenda-main { width: min(1160px, 92vw); margin: 0 auto; padding: 32px 0 20px; }
 .agenda-welcome { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -306,6 +312,48 @@
 .balance-list-card li span { color: #858c9d; font-size: 9px; }
 .balance-empty { margin: 16px 0 2px; color: #9299a9; font-size: 10px; }
 
+.configuration-main { padding-bottom: 30px; }
+.configuration-welcome { align-items: flex-end; }
+.configuration-back-link { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0 13px; border: 1px solid #dedcf8; border-radius: 7px; color: #5d51cb; background: #fff; text-decoration: none; font-size: 10px; font-weight: 650; white-space: nowrap; }
+.configuration-back-link:hover { background: #f4f2ff; }
+.configuration-section-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px 12px; margin-bottom: 11px; }
+.configuration-section-heading h2 { margin: 0; color: #222e45; font-size: 16px; }
+.configuration-section-heading p { margin: 0; color: #8991a2; font-size: 10px; }
+.configuration-empty { margin: 12px 0 0; color: #9299a9; font-size: 10px; }
+.configuration-hours-error { margin: 0; padding: 12px; border: 1px solid #e8c5ce; border-radius: 8px; color: #8e4658; background: #fff5f7; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.configuration-hours-error code { font-size: 9px; }
+.configuration-login-link { display: block; padding: 14px; border-radius: 7px; text-align: center; text-decoration: none; font-size: 11px; }
+.working-hours-panel { display: grid; gap: 12px; }
+.working-hours-selector { width: min(100%, 380px); display: grid; gap: 6px; color: #536079; font-size: 10px; font-weight: 650; }
+.working-hours-selector select { width: 100%; min-height: 44px; padding: 0 11px; border: 1px solid #dfe3ec; border-radius: 7px; color: #303b53; background: #fff; font: inherit; font-size: 11px; }
+.working-hours-grid { display: grid; gap: 14px; }
+.working-hours-card { padding: 18px; border-color: #e2e5ed; box-shadow: 0 4px 14px #18213c08; }
+.working-hours-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.working-hours-heading h3 { margin: 0; color: #303b53; font-size: 13px; }
+.working-hours-professional-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 5px; }
+.working-hours-professional-meta span { display: inline-flex; align-items: center; width: max-content; padding: 3px 7px; border-radius: 20px; color: #378667; background: #eaf6ef; font-size: 8px; }
+.working-hours-professional-meta span.paused { color: #8b6a49; background: #fbf2e3; }
+.working-hours-professional-meta small { color: #858c9d; font-size: 9px; }
+.working-hours-heading > small { padding: 5px 8px; border-radius: 5px; color: #758096; background: #f5f6fa; text-align: right; font-size: 9px; }
+.working-hours-week { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.working-hours-day { min-width: 0; margin: 0; padding: 11px; border: 1px solid #e5e8f0; border-radius: 8px; background: #fafbfe; }
+.working-hours-day legend { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 0 0 7px; border-bottom: 1px solid #e9ebf1; color: #3b465e; font-size: 11px; font-weight: 650; }
+.working-hours-day legend small { padding: 3px 6px; border-radius: 20px; color: #7d8596; background: #eff1f6; font-size: 8px; font-weight: 550; }
+.working-hours-range { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 7px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #eceef3; }
+.working-hours-range label { min-width: 0; display: grid; gap: 5px; color: #68738a; font-size: 9px; font-weight: 600; }
+.working-hours-range input { width: 100%; min-width: 0; min-height: 40px; padding: 0 7px; border: 1px solid #dfe3ec; border-radius: 6px; color: #303b53; background: #fff; font: inherit; font-size: 11px; }
+.working-hours-range button, .working-hours-add { min-height: 40px; padding: 0 9px; border: 1px solid #e3e6ed; border-radius: 6px; color: #68738a; background: #fff; font-size: 9px; white-space: nowrap; }
+.working-hours-range button:hover { color: #a25266; border-color: #e8c5ce; background: #fff7f8; }
+.working-hours-add { width: 100%; min-height: 38px; margin-top: 9px; border-style: dashed; color: #5d51cb; background: #fff; font-size: 10px; }
+.working-hours-add:hover { background: #f8f7ff; }
+.working-hours-actions { display: flex; gap: 8px; margin-top: 13px; }
+.working-hours-save { min-width: 180px; min-height: 44px; flex: 1; border: 1px solid #675bd4; border-radius: 7px; color: #fff; background: #675bd4; font-size: 11px; font-weight: 650; }
+.working-hours-save:hover:not(:disabled) { background: #5549c4; }
+.working-hours-save:disabled { border-color: #cdcbdc; color: #f7f7fa; background: #b9b6ce; cursor: wait; }
+.working-hours-discard { min-height: 44px; padding: 0 13px; border: 1px solid #e3e6ed; border-radius: 7px; color: #68738a; background: #fff; font-size: 10px; font-weight: 600; }
+.working-hours-discard:hover:not(:disabled) { border-color: #e8c5ce; color: #a25266; background: #fff7f8; }
+.blocked-time-row > span { overflow-wrap: anywhere; }
+
 @media (min-width: 700px) {
   .balance-heading { grid-template-columns: 1fr auto; align-items: center; }
   .balance-period { width: 270px; }
@@ -322,4 +370,21 @@
   .admin-tabs { margin-top: 19px; }
   .balance-heading h2 { font-size: 17px; }
   .balance-card > strong { font-size: 21px; }
+  .agenda-header { z-index: 30; }
+  .configuration-welcome { align-items: stretch; }
+  .configuration-back-link { width: 100%; min-height: 44px; }
+  .working-hours-week { grid-template-columns: 1fr; }
+  .working-hours-card { padding: 13px; }
+  .working-hours-day { padding: 9px; }
+  .working-hours-range { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; }
+  .working-hours-range input { min-height: 42px; }
+  .working-hours-heading > small { max-width: 54%; overflow-wrap: anywhere; }
+  .working-hours-actions { flex-direction: column-reverse; }
+  .working-hours-save { width: 100%; min-width: 0; flex: initial; }
+  .working-hours-discard { width: 100%; }
+}
+
+@media (max-width: 380px) {
+  .working-hours-range { grid-template-columns: 1fr 1fr; }
+  .working-hours-range button { grid-column: 1 / -1; min-height: 38px; }
 }
