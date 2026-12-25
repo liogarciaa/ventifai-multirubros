@@ -72,4 +72,6 @@ and `MP_WEBHOOK_SECRET` in
 addition to `MP_CLIENT_ID`, `MP_CLIENT_SECRET`, and `MP_REDIRECT_URI`.
 `MP_ACCESS_TOKEN` is only a local test fallback when
 `MP_ALLOW_PLATFORM_TEST_FALLBACK=true`, `NODE_ENV` is not production, and the
-token starts with `TEST-`; do not enable that fallback in Netlify production.
+token was copied from the **Test** environment in Mercado Pago Developers (test
+tokens may start with `TEST-` or `APP_USR-`); do not enable that fallback in
+Netlify production.

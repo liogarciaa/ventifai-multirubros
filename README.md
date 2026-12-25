@@ -91,7 +91,7 @@ MP_WEBHOOK_SECRET=SECRETO_DE_FIRMA_DE_MERCADO_PAGO
 
 La clave `service_role` y los secretos de Mercado Pago son solo para el servidor: no usar el prefijo `NEXT_PUBLIC_` ni subirlos al repositorio. `MP_TOKEN_ENCRYPTION_KEY` debe representar 32 bytes aleatorios codificados en Base64. `MP_OAUTH_STATE_SECRET` debe ser otro secreto independiente de al menos 32 bytes. Obtener `MP_WEBHOOK_SECRET` en la configuración de Webhooks de la aplicación de Mercado Pago.
 
-`MP_ACCESS_TOKEN` ya no se usa en producción para cobrar señas. Para pruebas locales, el fallback opcional requiere `MP_ALLOW_PLATFORM_TEST_FALLBACK=true` y un token `TEST-`; no habilitarlo en Netlify. Las señas productivas requieren que el dueño conecte su cuenta OAuth.
+`MP_ACCESS_TOKEN` ya no se usa en producción para cobrar señas. Para pruebas locales, el fallback opcional requiere `MP_ALLOW_PLATFORM_TEST_FALLBACK=true` y un access token copiado del entorno **Prueba** de Mercado Pago Developers (puede comenzar con `TEST-` o `APP_USR-`). Habilitarlo solo en desarrollo o tests, nunca en Netlify/producción. Las señas productivas requieren que el dueño conecte su cuenta OAuth.
 
 ### 3. Preparar Supabase
 

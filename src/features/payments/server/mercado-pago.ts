@@ -289,9 +289,12 @@ export async function getTenantAccessToken(tenantId: string) {
         "Este negocio debe conectar su cuenta de Mercado Pago antes de cobrar señas.",
       );
     }
-    if (!fallbackToken.startsWith("TEST-")) {
+    if (
+      !fallbackToken.startsWith("TEST-") &&
+      !fallbackToken.startsWith("APP_USR-")
+    ) {
       throw new Error(
-        "El fallback de Mercado Pago solo acepta un access token de prueba TEST-.",
+        "El fallback de Mercado Pago solo acepta un access token de prueba TEST- o APP_USR-.",
       );
     }
     return { accessToken: fallbackToken, mpUserId: null };
