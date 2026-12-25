@@ -189,7 +189,6 @@ export function getAuthorizationUrl(state: string, codeChallenge: string) {
   authorizationUrl.searchParams.set("client_id", clientId);
   authorizationUrl.searchParams.set("response_type", "code");
   authorizationUrl.searchParams.set("platform_id", "mp");
-  authorizationUrl.searchParams.set("scope", "offline_access read write");
   authorizationUrl.searchParams.set("redirect_uri", redirectUri);
   authorizationUrl.searchParams.set("state", state);
   authorizationUrl.searchParams.set("code_challenge", codeChallenge);
