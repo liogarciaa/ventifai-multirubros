@@ -15,15 +15,15 @@ function configurationUrl(
 ) {
   const url = new URL("/admin/configuracion", getAppUrl());
   url.searchParams.set("mp", result);
-  const response = Response.redirect(url);
+  const headers = new Headers({ Location: url.toString() });
   if (pkceCookieName) {
     const secureCookie = new URL(getAppUrl()).protocol === "https:";
-    response.headers.append(
+    headers.append(
       "Set-Cookie",
       `${pkceCookieName}=; Path=/api/mp/callback; Max-Age=0; HttpOnly; SameSite=Lax${secureCookie ? "; Secure" : ""}`,
     );
   }
-  return response;
+  return new Response(null, { status: 302, headers });
 }
 
 function readCookie(request: Request, name: string) {

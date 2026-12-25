@@ -45,12 +45,11 @@ export async function GET(request: Request) {
 
   const secureCookie = new URL(getAppUrl()).protocol === "https:";
   const cookieName = getOAuthPkceCookieName(stateHash);
-  const response = Response.redirect(
-    getAuthorizationUrl(state, challenge),
-  );
-  response.headers.append(
-    "Set-Cookie",
-    `${cookieName}=${verifier}; Path=/api/mp/callback; Max-Age=600; HttpOnly; SameSite=Lax${secureCookie ? "; Secure" : ""}`,
-  );
-  return response;
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: getAuthorizationUrl(state, challenge).toString(),
+      "Set-Cookie": `${cookieName}=${verifier}; Path=/api/mp/callback; Max-Age=600; HttpOnly; SameSite=Lax${secureCookie ? "; Secure" : ""}`,
+    },
+  });
 }
