@@ -161,6 +161,18 @@ export function getOAuthStateHash(state: string) {
   return createHash("sha256").update(state).digest("hex");
 }
 
+export function createOAuthPkceChallenge() {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256")
+    .update(verifier)
+    .digest("base64url");
+  return { verifier, challenge };
+}
+
+export function getOAuthPkceCookieName(stateHash: string) {
+  return `mp_oauth_pkce_${stateHash}`;
+}
+
 export function getMercadoPagoOAuthConfig() {
   return {
     clientId: requireEnvironment("MP_CLIENT_ID"),
@@ -169,7 +181,7 @@ export function getMercadoPagoOAuthConfig() {
   };
 }
 
-export function getAuthorizationUrl(state: string) {
+export function getAuthorizationUrl(state: string, codeChallenge: string) {
   const { clientId, redirectUri } = getMercadoPagoOAuthConfig();
   const authorizationUrl = new URL(
     "https://auth.mercadopago.com/authorization",
@@ -180,6 +192,8 @@ export function getAuthorizationUrl(state: string) {
   authorizationUrl.searchParams.set("scope", "offline_access read write");
   authorizationUrl.searchParams.set("redirect_uri", redirectUri);
   authorizationUrl.searchParams.set("state", state);
+  authorizationUrl.searchParams.set("code_challenge", codeChallenge);
+  authorizationUrl.searchParams.set("code_challenge_method", "S256");
   return authorizationUrl;
 }
 
@@ -204,7 +218,10 @@ async function readOAuthTokenResponse(response: Response): Promise<OAuthTokenRes
   };
 }
 
-export async function exchangeAuthorizationCode(code: string) {
+export async function exchangeAuthorizationCode(
+  code: string,
+  codeVerifier: string,
+) {
   const config = getMercadoPagoOAuthConfig();
   const body = new URLSearchParams({
     grant_type: "authorization_code",
@@ -212,6 +229,7 @@ export async function exchangeAuthorizationCode(code: string) {
     client_secret: config.clientSecret,
     code,
     redirect_uri: config.redirectUri,
+    code_verifier: codeVerifier,
   });
   const response = await fetch("https://api.mercadopago.com/oauth/token", {
     method: "POST",

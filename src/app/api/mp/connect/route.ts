@@ -1,8 +1,11 @@
 import { createAdminClient } from "../../../../lib/supabase/admin";
 import { getTenantMember } from "../../../../features/payments/server/tenant-authorization";
 import {
+  createOAuthPkceChallenge,
   createOAuthState,
+  getAppUrl,
   getAuthorizationUrl,
+  getOAuthPkceCookieName,
 } from "../../../../features/payments/server/mercado-pago";
 
 const UUID_PATTERN =
@@ -24,6 +27,7 @@ export async function GET(request: Request) {
   }
 
   const { state, stateHash } = createOAuthState();
+  const { verifier, challenge } = createOAuthPkceChallenge();
   const admin = createAdminClient();
   const { error } = await admin.from("mercado_pago_oauth_states").insert({
     state_hash: stateHash,
@@ -39,5 +43,14 @@ export async function GET(request: Request) {
     );
   }
 
-  return Response.redirect(getAuthorizationUrl(state));
+  const secureCookie = new URL(getAppUrl()).protocol === "https:";
+  const cookieName = getOAuthPkceCookieName(stateHash);
+  const response = Response.redirect(
+    getAuthorizationUrl(state, challenge),
+  );
+  response.headers.append(
+    "Set-Cookie",
+    `${cookieName}=${verifier}; Path=/api/mp/callback; Max-Age=600; HttpOnly; SameSite=Lax${secureCookie ? "; Secure" : ""}`,
+  );
+  return response;
 }

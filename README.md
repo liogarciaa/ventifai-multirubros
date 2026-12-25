@@ -108,7 +108,7 @@ En el SQL Editor del proyecto, ejecutar los scripts en este orden:
 9. `supabase/appointment-statuses.sql`
 10. `supabase/mercado-pago.sql`
 
-En Mercado Pago, registrar `MP_REDIRECT_URI` como URL de retorno OAuth y configurar el webhook `APP_URL/api/webhooks/mercadopago` para eventos de órdenes (`orders`). En Netlify, configurar las mismas variables privadas para el contexto de producción, usar el dominio HTTPS de producción en `APP_URL` y dejar deshabilitado el fallback de prueba.
+En Mercado Pago, registrar `MP_REDIRECT_URI` como URL de retorno OAuth y configurar el webhook `APP_URL/api/webhooks/mercadopago` para eventos de órdenes (`orders`). El flujo OAuth usa PKCE con S256, por lo que puede dejarse habilitado en la configuración avanzada de la aplicación. En Netlify, configurar las mismas variables privadas para el contexto de producción, usar el dominio HTTPS de producción en `APP_URL` y dejar deshabilitado el fallback de prueba.
 
 En una base ya configurada, ejecutar `supabase/professional-slot-duration.sql` para agregar el intervalo y la jornada predeterminada sin modificar reservas existentes.
 
